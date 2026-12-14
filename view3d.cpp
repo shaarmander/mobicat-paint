@@ -104,6 +104,7 @@ struct Scene{
 #ifdef CANVAS_3B
     #include "linen.h"
     #include "liquid-light.h"
+    #include "reconstruction.h"
 #endif
     void ingest(FILE*in){
         auto read=[&](void *p,size_t bytes){
@@ -379,6 +380,7 @@ struct Scene{
         }
 #ifdef CANVAS_3B
         for(auto &f:threads)liquid(f);
+        if(local)freeSurface(true);
 #endif
         // Elliptical clamp fitted to real strand roots. Blend its horizontal
         // section into the tilted shaft without detaching the ferrule.
@@ -426,7 +428,7 @@ struct Scene{
 int main(int argc,char **argv){
     try{
 #ifdef CANVAS_3B
-        if(argc!=4 && argc!=5)throw runtime_error("canvas-view scene path width [cutY]");
+        if(argc!=4 && argc!=5)throw runtime_error("canvas-view scene path width [cutY|audit]");
 #else
         if(argc!=4)throw runtime_error("view3d capture.scene camera.txt width > frames.rgb");
 #endif
@@ -435,7 +437,7 @@ int main(int argc,char **argv){
         unsigned header[3];
         if(!in||!path||fread(header,4,3,in)!=3||(header[0]!=magic
 #ifdef CANVAS_3B
-            &&header[0]!=0x3543504d
+            &&header[0]!=0x3543504d&&header[0]!=0x3643504d
 #endif
             )||header[1]<128||header[1]>2048)
             throw runtime_error("invalid scene or camera path");
@@ -446,8 +448,13 @@ int main(int argc,char **argv){
         if(w<128||w>4096)throw runtime_error("bad image size");
         Scene s(w,header[1]);
 #ifdef CANVAS_3B
-        s.oil=header[0]==0x3543504d;
-        if(argc==5)s.cut=stof(argv[4]);
+        s.local=header[0]==0x3643504d;
+        s.oil=s.local||header[0]==0x3543504d;
+        bool audit=argc==5&&string(argv[4])=="audit";
+        if(audit){
+            if(!s.local)throw runtime_error("mesh audit needs MPC6");
+            puts("frame,particles,patches,triangles,inventory_nL,surface_nL,relative_error");
+        }else if(argc==5)s.cut=stof(argv[4]);
 #endif
         int current=-1,k;float x,y,z,az,angle,span;
 #ifdef CANVAS_3B
@@ -460,6 +467,12 @@ int main(int argc,char **argv){
             while(current<k){s.ingest(in);current++;}
             s.cam.place(x,y,z,az,angle,span,w);
 #ifdef CANVAS_3B
+            if(audit){
+                auto a=s.freeSurface(false);
+                printf("%d,%zu,%d,%d,%.12g,%.12g,%.10g\n",k,s.parcels.size(),a.patches,a.faces,
+                       a.target*15.625,a.volume*15.625,a.target?abs(a.volume/a.target-1):0.);
+                continue;
+            }
             s.prepare();
 #endif
             s.brush();

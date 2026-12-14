@@ -20,7 +20,8 @@ def capture(score, dest, support='tight', density=16):
     with open(dest, 'xb') as f:
         try:
             oil = any(line.split()[:1] == ['oil_solver'] for line in score.splitlines())
-            f.write(struct.pack('<4sII', b'MPC5' if oil else b'MPC4', 1000, count))
+            local = any(line.split()[:1] == ['surface3d'] for line in score.splitlines())
+            f.write(struct.pack('<4sII', b'MPC6' if local else b'MPC5' if oil else b'MPC4', 1000, count))
             f.flush()
             subprocess.run([ROOT/'canvas-paint','1000',os.devnull,'spatial','oil'],
                            input=(f'support {support} {density}\n'+score).encode(),
@@ -39,13 +40,16 @@ def from_project(project, dest, support='tight', density=16):
 
 
 def frames(path, telemetry=False, filaments=False):
-    """Pose, 25 positions per strand plus tip data, z mesh, contact mesh (4× for MPC4/5).
+    """Pose, 25 positions per strand plus tip data, z mesh, contact mesh (4× for MPC4–6).
+
+    With filaments=True, MPC5 has 10 floats per capsule, MPC6 has 8 per
+    parcel (XYZ, volume in board units cubed, RGB, wetting angle in radians).
 
     Relief is updated in place. Copy it before advancing if retaining frames.
     """
     with open(path,'rb') as f:
         magic,n,count=struct.unpack('<4sII',f.read(12))
-        if magic not in (b'MPC3',b'MPC4',b'MPC5') or n!=1000 or count<1:
+        if magic not in (b'MPC3',b'MPC4',b'MPC5',b'MPC6') or n!=1000 or count<1:
             raise ValueError('Expected a canvas scene')
         modern=magic!=b"MPC3"
         if modern:n*=4
@@ -67,10 +71,11 @@ def frames(path, telemetry=False, filaments=False):
                 patch=np.frombuffer(f.read(w*b*8),'<f4').reshape(b,w,2)
                 relief[y:y+b,x:x+w]=patch[:,:,1]
             strands=None
-            if magic==b'MPC5':
+            if magic in (b'MPC5',b'MPC6'):
                 stats=np.concatenate([stats,np.frombuffer(f.read(48),'<f4')])
                 size=struct.unpack('<i',f.read(4))[0]
-                strands=np.frombuffer(f.read(40*size),'<f4').reshape(-1,10)
+                stride=8 if magic==b'MPC6' else 10
+                strands=np.frombuffer(f.read(4*stride*size),'<f4').reshape(-1,stride)
             out=(h,hair,z,relief,stats) if telemetry else (h,hair,z,relief)
             yield (*out,strands) if filaments else out
 

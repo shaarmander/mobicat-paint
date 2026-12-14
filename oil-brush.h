@@ -2,6 +2,7 @@
 // 1 kHz. Integrate the rods, contact, exchange and active flow at 1–4 kHz.
 FiberContacts bundleContact;
 Menisci bridges;
+LocalOil liquid;
 vector<Elastic> rods3;
 V lastAxis,lastAcross,lastForward,previousRoot;
 float liftMM=0;
@@ -57,7 +58,10 @@ int oilRods(vector<Hair> &hairs,V handle,V axis,V across,V forward,float span,
             float push=sqrtf(rod.strain/max(1.f,b.rest*N));
             float load=push/(1+.61f*push)*sat(sum*1.8f);
             if(load<.0001f||!leading){
-                if(b.nearLink)bridges.begin(i,b,detail,cloth,taken);
+                if(b.nearLink){
+                    if(liquid.enabled)liquid.begin(i,b,detail,cloth,taken);
+                    else bridges.begin(i,b,detail,cloth,taken);
+                }
                 b.nearLink=0;
                 for(auto &v:b.friction)v={};
             }else{
@@ -98,7 +102,8 @@ int oilRods(vector<Hair> &hairs,V handle,V axis,V across,V forward,float span,
             }
         }
         detail.transport(cloth,medium);
-        if(tick)bridges.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
+        if(tick&&liquid.enabled)liquid.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
+        else if(tick)bridges.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
         for(auto &b:hairs){
             settleLinks(b,F);
             for(int j=1;j<=N;j++)
@@ -111,13 +116,18 @@ int oilRods(vector<Hair> &hairs,V handle,V axis,V across,V forward,float span,
     return active;
 }
 void oilReport()const{
+    if(liquid.enabled)fprintf(stderr,"LOCAL packets=%d peak=%d steps=%d overlap_pairs=%lld low_angle=%.4g high_angle=%.4g input=%.8g brush=%.8g film=%.8g residual=%.8g\n",
+        liquid.formed,liquid.peak,liquid.substeps,liquid.crossPairs,liquid.loAngle,liquid.hiAngle,
+        liquid.withdrawn,liquid.returned,liquid.deposited,liquid.volume());
     double mass=0;
     for(auto &tile:detail.tiles)for(auto &c:tile.second.cells)
         mass+=(c.film.h*units::density(c.film.state.solid)+c.bound.h*units::density(c.bound.state.solid))
              *tile.second.skip*tile.second.skip;
-    fprintf(stderr,"OIL hz=%d d=%d deposited_uL=%.9g pickup_uL=%.9g normal_mNs=%.9g drag_mNs=%.9g film_mg=%.9g pairs=%lld swept=%lld clumps=%lld multi=%lld twist=%.6g bend=%.6g refined=%d structure=%.6g formed=%d breaks=%d length_mm=%.6g\n",
+    fprintf(stderr,"OIL hz=%d d=%d deposited_uL=%.9g pickup_uL=%.9g normal_mNs=%.9g drag_mNs=%.9g film_mg=%.9g pairs=%lld swept=%lld clumps=%lld multi=%lld twist=%.6g bend=%.6g refined=%d structure=%.6g formed=%d %s=%d %s=%.6g\n",
         detail.sub*1000,detail.density,spent*units::microliter,taken*units::microliter,detail.impulse,
         detail.tangentImpulse,mass*units::microliter*.001/(detail.density*detail.density),
         bundleContact.pairs,bundleContact.sweeps,bundleContact.clumps,multi,maxTwist,maxBend,
-        detail.refined,detail.minStructure,bridges.formed,bridges.torn,bridges.maxLength*units::mm);
+        detail.refined,detail.minStructure,liquid.enabled?liquid.formed:bridges.formed,
+        liquid.enabled?"span_losses":"breaks",liquid.enabled?liquid.spanLoss:bridges.torn,
+        liquid.enabled?"max_height_mm":"length_mm",(liquid.enabled?liquid.maxGap:bridges.maxLength)*units::mm);
 }

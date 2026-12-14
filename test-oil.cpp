@@ -73,5 +73,30 @@ int main(int argc,char **argv){
         assert(abs(g.inventory()+m.volume()+hair.paintAt[N].h-(input+4))<1.e-4);
     }
     assert(m.live.empty()&&m.torn==1);
+    // Two nearby release sites share a neighborhood and exchange
+    // momentum. Check the grid + two hairs + 3D oil at every step.
+    hairs.resize(2);
+    LocalOil local;
+    double total=g.inventory();
+    for(int i=0;i<2;i++){
+        auto &h=hairs[i];
+        h.baseRadius=.095f;h.tipRatio=1;h.nearLoad=.1f;h.nearLink=N;
+        if(i==1)h.paintAt[N].receive(pigment({239,113,40}),4,oil);
+        total+=h.paintAt[N].h;
+        h.old[N]={495.f+i*.32f,500,.22f};h.x[N]=h.old[N]+V{0,0,.04f};
+        h.old[N-1]=h.old[N]+V{0,0,1};h.x[N-1]=h.x[N]+V{0,0,1};
+        local.begin(i,h,g,cloth,taken);
+    }
+    assert(local.formed==2&&local.volume()>0);
+    for(int i=0;i<120;i++){
+        for(auto &h:hairs)for(int j=N-1;j<=N;j++){
+            h.old[j]=h.x[j];h.x[j].z+=.042f;
+        }
+        local.advance(hairs,g,cloth,.0005f,spent,taken,i==119);
+        double sum=g.inventory()+local.volume()+hairs[0].paintAt[N].h+hairs[1].paintAt[N].h;
+        assert(abs(sum-total)<.0002);
+    }
+    assert(local.crossPairs>0&&local.drops.empty()&&local.spanLoss>0);
+    assert(abs(local.withdrawn-local.deposited-local.returned)<.00001);
     puts("Rheology, swept collision, independent hinges, adaptive transfer and bridge volume passed");
 }

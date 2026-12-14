@@ -10,7 +10,10 @@ static constexpr int side=4000;
 vector<float> altitude=vector<float>(side*side);
 vector<float> top=vector<float>(side*side);
 float gesso[1000],stats[8];
-bool oil=false;
+bool oil=false,local=false;
+struct Parcel{V p;float volume;V color;float angle;};
+static_assert(sizeof(Parcel)==32);
+vector<Parcel> parcels;
 struct Filament {V a,b,color;float r;};
 vector<Filament> threads;
 float low=0,high=surfaceCeiling;
@@ -41,9 +44,15 @@ void readCloth(Read &read){
     if(oil){
         float values[12];read(values,sizeof(values));high+=values[0]-1;
         int count;read(&count,4);
-        if(count<0||count>4096*8)throw runtime_error("bad bridges");
-        threads.resize(count);
-        if(count)read(threads.data(),count*sizeof(Filament));
+        if(local){
+            if(count<0||count>200000)throw runtime_error("bad parcel count");
+            parcels.resize(count);
+            if(count)read(parcels.data(),count*sizeof(Parcel));
+        }else{
+            if(count<0||count>4096*8)throw runtime_error("bad bridges");
+            threads.resize(count);
+            if(count)read(threads.data(),count*sizeof(Filament));
+        }
     }
     if(!isfinite(low)||!isfinite(high)||low< -100||high>100)throw runtime_error("fabric excursion");
     // Only refresh this grid for displayed frames.

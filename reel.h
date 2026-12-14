@@ -90,7 +90,9 @@ void emitPatch(Box area){
         float extra[]={detail.mesh.ceiling,float(bridges.formed),float(bridges.torn),
             float(bundleContact.pairs),float(bundleContact.sweeps),float(bundleContact.clumps),
             maxTwist,maxBend,detail.minStructure,float(multi),float(detail.impulse),float(detail.tangentImpulse)};
-        fwrite(extra,4,12,stdout);bridges.emit();
+        if(liquid.enabled){extra[1]=liquid.formed;extra[2]=liquid.spanLoss;}
+        fwrite(extra,4,12,stdout);
+        if(liquid.enabled)liquid.emit();else bridges.emit();
     }
     return;
 #endif

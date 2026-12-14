@@ -82,6 +82,7 @@ struct Box{
 #include "elastic.h"
 #include "pigment-grid.h"
 #include "filaments.h"
+#include "local-oil.h"
 #endif
 struct Studio {
 #ifdef CANVAS_3B
@@ -373,7 +374,7 @@ struct Studio {
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
 #ifdef CANVAS_3B
-        mass=detail.inventory()+bridges.volume();pushed=detail.flow;
+        mass=detail.inventory()+bridges.volume()+liquid.volume();pushed=detail.flow;
         if(detail.sub)oilReport();
 #endif
         double stored=0;
@@ -434,6 +435,12 @@ int main(int argc,char**argv){
                 a.detail.sub=hz/1000;
                 a.detail.mesh.physical=true;
                 continue;
+            }
+            if(cmd=="surface3d"){
+                string extra;
+                if(!a.detail.sub||started||ss>>extra)
+                    throw runtime_error("surface3d requires oil_solver before the first action");
+                a.liquid.enabled=true;continue;
             }
             if(cmd=="lift_mm"){
                 string extra;

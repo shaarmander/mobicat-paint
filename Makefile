@@ -49,7 +49,7 @@ test-spatial: mobicat-paint view3d
 canvas: canvas-paint canvas-view
 canvas-paint: mobicat-paint.cpp $(wildcard *.h)
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B $< -o $@
-canvas-view: view3d.cpp surface.h cloth.h linen.h liquid-light.h
+canvas-view: view3d.cpp surface.h cloth.h linen.h liquid-light.h reconstruction.h
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B -fopenmp $< -o $@
 test-canvas: canvas
 	python3 test-canvas.py
@@ -67,3 +67,7 @@ test-oil: canvas
 	python3 test-oil.py
 test-convergence: canvas
 	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; python3 oil-study.py "$$out"
+
+.PHONY: test-free-surface
+test-free-surface: canvas
+	python3 test-free-surface.py

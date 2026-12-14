@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[3E.1 · Local 3D oil](FREE-SURFACE.md) · Reproduce the brush-lift comparison, inspect individual fluid particles and check the volume of the reconstructed mesh.
+
 [3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This branch adds an opt-in CPU solver and 3D replay.
 
 [3B · Brush, oil and stretched linen](CANVAS.md) · Follow a single 3D stroke across five surfaces, inspect its forces, or compare three support tensions.
@@ -26,7 +28,7 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone -b studio-3d-replay https://github.com/shaarmander/mobicat-paint.git
+git clone -b milestone-3e1-free-surface https://github.com/shaarmander/mobicat-paint.git
 cd mobicat-paint
 make studio
 ```

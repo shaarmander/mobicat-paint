@@ -1,0 +1,19 @@
+oil_solver 2000
+surface3d
+lift_mm 2.2
+prime 0 1000 1
+coat 476 490 528 510 b03b47 2.6 .82 0 .16
+fibers 42
+tool flat 12 filbert sable 0
+recipe .92 .54 1
+medium .64 .12 .12 .78
+dip ffde68 2.4
+!40
+brush 1 .13 .80 0 0 .18 1
+gesture pull carry 100 12 750
+at 0 480 500 0 0 23 0
+at 16 483 500 .76 0 23 0
+at 73 509 500 .70 0 23 0
+at 87 512 500 .17 0 19 0
+at 100 514 500 0 0 18 0
+end
