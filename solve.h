@@ -281,6 +281,7 @@
                 }
             }
             if(timed){
+                if(cinema)shot={1,active,span,cr,sr,key.push,handle,axis};
                 if(k)advanceVideo(1);
             }else{
                 elapsed=float(elapsed)+duration/(ticks+1);

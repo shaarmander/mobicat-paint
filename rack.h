@@ -57,6 +57,7 @@ void approach(int n){
         arm.drive(mix(begin,end,Arm::ease(sat(i/(n*.82f)))),gesture.diameter,0,true);
         auto orientation=first;
         arm.orient(orientation,false);
+        if(cinema)airborne(i,n);
         advanceVideo(1);
         logMotion(true,i,0,0);
         if(i>=n && arm.lag<1)break;

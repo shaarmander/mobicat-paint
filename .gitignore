@@ -9,3 +9,6 @@
 /plates/
 __pycache__/
 .DS_Store
+
+/paintings/
+/.venv/

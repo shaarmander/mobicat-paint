@@ -68,6 +68,7 @@ struct Studio {
     Medium medium;
     Gesture gesture;
     #include "rack.h"
+    #include "reel.h"
     bool meter=false;
     void finishGesture(Settings s){
         if(gesture.keys.size()<2 || gesture.keys.back().t!=100)
@@ -86,6 +87,7 @@ struct Studio {
         if(tool)tool->ageTo(clock);
         simulate({},gesture.diameter*scale,0,s,gesture.color,gesture.alpha);
         settle();
+        shot={};
         gesture.ms=0;
     }
     void advanceVideo(int ms){
@@ -189,6 +191,7 @@ struct Studio {
         if(!video)return;
         render();
         while(n-->0){
+            if(cinema)emitShot();
             if(fwrite(bytes.data(),1,bytes.size(),stdout)!=bytes.size())throw runtime_error("video pipe closed");
             frames++;
         }
@@ -354,6 +357,8 @@ int main(int argc,char**argv){
         int w=stoi(argv[1]);
         if(w<128||w>4096)throw runtime_error("width must be 128..4096");
         Studio a(w,argc>3&&string(argv[3])=="video");
+        a.cinema=argc>3&&string(argv[3])=="cinema";
+        a.video|=a.cinema;
         a.trace=argc>3&&string(argv[3])=="trace";
         a.meter=argc>3&&string(argv[3])=="meter";
         if(a.meter)cout<<"stroke,label,ms,x,y,pressure,yaw,tilt,roll,contact,fibers,net_paint,speed\n";
@@ -396,6 +401,7 @@ int main(int argc,char**argv){
             if(cmd=="water"){if(!(ss>>a.waterDose)||a.waterDose<0||a.waterDose>2)throw runtime_error("water 0..2");continue;}
             if(cmd=="fibers"){if(!(ss>>a.forced)||a.forced<0||a.forced>4096)throw runtime_error("fibers 0..4096");continue;}
             if(!started){a.show(10);started=true;}
+            if(cmd=="status"&&argc>3&&string(argv[3])=="pipe"){a.describe();continue;}
             if(cmd=="snapshot"&&argc>3&&string(argv[3])=="pipe"){
                 a.render();fwrite(a.bytes.data(),1,a.bytes.size(),stdout);fflush(stdout);continue;
             }
