@@ -390,6 +390,7 @@ struct Studio {
 };
 #ifdef OIL_STATION
 #include "practice/station.h"
+#include "atelier/session.h"
 #endif
 int main(int argc,char**argv){
     int line=0;
@@ -410,6 +411,7 @@ int main(int argc,char**argv){
         bool study=false;
 #ifdef OIL_STATION
         study=argc>3&&string(argv[3])=="study";
+        Session session;
         istringstream trial;
         if(study&&!next_trial(a,trial))return 0;
 #endif
@@ -442,6 +444,8 @@ int main(int argc,char**argv){
             }
 #ifdef CANVAS_3B
 #ifdef OIL_STATION
+            if(!study&&cmd=="preview"){session.branch(a,source);continue;}
+            if(!study&&cmd=="look"){session.look(a,ss);continue;}
             if(study&&cmd=="observe"){sample_window(a);continue;}
 #endif
             if(cmd=="oil_solver"){
@@ -569,6 +573,9 @@ int main(int argc,char**argv){
             if(pts.size()<2)throw runtime_error("missing control points");
             a.stroke(c,opacity/100,pts,brush);
         }
+#ifdef OIL_STATION
+        if(session.preview)_exit(1);
+#endif
         if(a.gesture.ms)throw runtime_error("unterminated gesture");
         if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
         a.show(60);a.save(argv[2]);a.audit();

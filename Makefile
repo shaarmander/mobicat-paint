@@ -74,7 +74,11 @@ test-free-surface: canvas
 
 .PHONY: practice test-practice
 practice: practice-paint canvas-view
-practice-paint: mobicat-paint.cpp $(wildcard *.h) practice/build.py practice/station.h practice/portrait.patch
+practice-paint: mobicat-paint.cpp $(wildcard *.h) practice/build.py practice/station.h atelier/session.h practice/portrait.patch
 	python3 practice/build.py
 test-practice: practice
 	python3 -m unittest practice.test_practice
+
+.PHONY: test-atelier
+test-atelier: practice
+	python3 -m unittest atelier.test_feedback

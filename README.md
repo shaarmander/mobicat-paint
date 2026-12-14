@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Milestone 4 · An oil painter with feedback](MILESTONE4.md) · Try strokes on copies of the wet canvas, compare the results, and carry a lesson from a seascape into a cat portrait. Includes reproducible 3D films.
+
 [4A and 4B · Learning the brush](PRACTICE.md) · Use the calibrated oil brushes, run the 16 paired tests and film the new sleeping cat sketch.
 
 [3E.1 · Local 3D oil](FREE-SURFACE.md) · Reproduce the brush-lift comparison, inspect individual fluid particles and check the volume of the reconstructed mesh.
@@ -30,7 +32,7 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone -b milestone-3e1-free-surface https://github.com/shaarmander/mobicat-paint.git
+git clone https://github.com/shaarmander/mobicat-paint.git
 cd mobicat-paint
 make studio
 ```
