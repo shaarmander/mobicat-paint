@@ -2,7 +2,11 @@
 // i.e. a tapered lower envelope on a height field, not a 3D swept sphere.
 float surfaceAt(V p)const{
     return scale*triangleHeight(p.x,p.y,w,[&](int i){
-        return reliefHeight(board[i].tooth,board[i].top());
+        float h=reliefHeight(board[i].tooth,board[i].top());
+#ifdef CANVAS_3B
+        h+=cloth.at(i%w,i/w);
+#endif
+        return h;
     });
 }
 struct Hit {float lift=0,t=1;};
@@ -10,7 +14,9 @@ struct Hit {float lift=0,t=1;};
 // already feasible. Keep the point applying the largest bending constraint.
 Hit obstruction(V a,V b,float ra,float rb)const{
     Hit result;
+#ifndef CANVAS_3B
     if(min(a.z-ra,b.z-rb)>surfaceCeiling*scale)return result;
+#endif
     breakpoints(a,b,[&](float t){
         if(t<=0)return;
         V p=mix(a,b,t);
@@ -26,7 +32,9 @@ V fitLink(V a,V trial,V fallback,float len,float ra,float rb,float &load,float &
     float norm=d.norm();
     V unit=norm>1.e-6f?d/norm:fallback;
     V b=a+unit*len;
+#ifndef CANVAS_3B
     if(min(a.z-ra,b.z-rb)>surfaceCeiling*scale)return b;
+#endif
     V tangent={unit.x,unit.y,0};
     float run=tangent.length();
     tangent=run>1.e-6f?tangent/run:fallback;

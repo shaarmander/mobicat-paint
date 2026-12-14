@@ -79,6 +79,10 @@ void describe(){
 // height (board units, including tooth) at each vertex.
 bool spatial=false;
 void emitPatch(Box area){
+#ifdef CANVAS_3B
+    fwrite(cloth.z,sizeof(float),Cloth::count,stdout);
+    detail.emit();
+#endif
     int l=max(0,area.l),t=max(0,area.u);
     int dx=max(0,min(w-1,area.r)-l+1),dy=max(0,min(w-1,area.d)-t+1);
     int header[]={l,t,dx,dy};

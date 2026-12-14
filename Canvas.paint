@@ -1,0 +1,17 @@
+# Aligned press, pull and release. Coordinates are in 1000-unit board space.
+tool ferrule 44 round sable 0
+dip 0e6483 2.7
+!5
+brush 1 .24 .86 0 0 .13 1
+gesture sweep carry 100 44 1150
+at 0 451 499 0 0 23 0
+at 6 451 499 0 0 23 0
+at 26 456 499 .85 0 23 0
+at 39 464 499 .91 0 23 0
+at 58 506 499 .82 0 23 0
+at 77 552 499 .68 0 23 0
+at 90 581 499 0 0 23 0
+at 100 585 499 0 0 23 0
+end
+!1
+wait_ms 1600

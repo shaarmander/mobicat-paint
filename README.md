@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Stretched canvas study](CANVAS.md) · Compare rigid, tightly stretched and loose supports with 24-link fibers and tiled oil deposition.
+
 [3D replay](SPATIAL.md) · Orbit the canvas in a browser or render a film with close-ups of brush contact.
 
 [Artist API](ARTIST.md) · Paint with Python or a local MCP client, save a session and replay with a visible brush.

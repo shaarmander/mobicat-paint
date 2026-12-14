@@ -38,8 +38,16 @@ float noise(float x,float y){
     return mix(mix(hash2(i,j),hash2(i+1,j),soft(x-i)),mix(hash2(i,j+1),hash2(i+1,j+1),soft(x-i)),soft(y-j));
 }
 struct Pose{float stroke,phase,active,count,width;V root,axis;float cr,sr,press,cells;};
-struct Hair{V pt[9],color;float load,rootRadius,tipRadius;};
-static_assert(sizeof(Pose)==60 && sizeof(Hair)==132);
+#ifdef CANVAS_3B
+#include "cloth.h"
+constexpr int links=24;
+constexpr unsigned magic=0x3343504d;
+#else
+constexpr int links=8;
+constexpr unsigned magic=0x3243504d;
+#endif
+struct Hair{V pt[links+1],color;float load,rootRadius,tipRadius;};
+static_assert(sizeof(Pose)==60 && sizeof(Hair)==(links*3+9)*4);
 struct Texel{unsigned char r,g,b,wet;float height;};
 static_assert(sizeof(Texel)==8);
 struct Film{V c;float dx,dy,h,wet;};
@@ -93,6 +101,9 @@ struct Scene{
             table[j*T+i]=rgb((V{70,45,33}+V{1,.83,.68}*grain)*(ao*light)+V{3,6,10});
         }
     }
+#ifdef CANVAS_3B
+    #include "linen.h"
+#endif
     void ingest(FILE*in){
         auto read=[&](void *p,size_t bytes){
             if(bytes && fread(p,1,bytes,in)!=bytes)throw runtime_error("incomplete spatial stream");
@@ -102,6 +113,9 @@ struct Scene{
         hairs.resize(int(pose.count));read(hairs.data(),sizeof(Hair)*hairs.size());
         for(auto &h:hairs)for(auto &p:h.pt)p=p*scale;
         pose.root=pose.root*scale;pose.width*=scale;
+#ifdef CANVAS_3B
+        readCloth(read);
+#endif
         int a[4];read(a,sizeof(a));int l=a[0],t=a[1],w=a[2],h=a[3];
         if(w==0||h==0)return;
         if(min({w,h,l,t})<0||w>n||h>n||l>n-w||t>n-h)throw runtime_error("bad rectangle");
@@ -143,6 +157,9 @@ struct Scene{
         }
     }
     V paper(float x,float y,V half)const{
+#ifdef CANVAS_3B
+        return linen(x,y,half);
+#endif
         float u=clamp(x/scale,0.f,n-1.001f),v=clamp(y/scale,0.f,n-1.001f);
         int i=(int)u,j=(int)v;
         float a=u-i,b=v-j;
@@ -165,7 +182,10 @@ struct Scene{
     // deposit. Within each interval the ray-to-triangle gap is linear.
     float rayDepth(V p,V dir)const{
         float inv=1/max(.01f,-dir.z);
-        V start=(p-dir*(surfaceCeiling*inv))*(1/scale);
+#ifndef CANVAS_3B
+        constexpr float high=surfaceCeiling,low=-.05f;
+#endif
+        V start=(p-dir*(high*inv))*(1/scale);
         V step=dir*(inv/scale);
         float f[]={start.x,start.y,start.x+start.y};
         float slope[]={step.x,step.y,step.x+step.y};
@@ -176,16 +196,22 @@ struct Scene{
             next[i]=(slope[i]>0?1-u:u)*stride[i];
         }
         auto gap=[&](float t){
-            return surfaceCeiling-t-triangleHeight(start.x+t*step.x,start.y+t*step.y,
-                                                  n,[&](int k){return film[k].h;});
+            return high-t-triangleHeight(start.x+t*step.x,start.y+t*step.y,
+                                                  n,[&](int k){
+#ifdef CANVAS_3B
+                return altitude[k];
+#else
+                return film[k].h;
+#endif
+            });
         };
         float a=0,ga=gap(a);
         while(true){
             int i=next[0]<next[1]?0:1;
             if(next[2]<next[i])i=2;
-            float b=min(next[i],surfaceCeiling+.05f),gb=gap(b);
-            if(gb<=0 || b>=surfaceCeiling+.05f)
-                return (surfaceCeiling-a-(b-a)*(ga/max(ga-gb,1.e-9f)))*inv;
+            float b=min(next[i],high-low),gb=gap(b);
+            if(gb<=0 || b>=high-low)
+                return (high-a-(b-a)*(ga/max(ga-gb,1.e-9f)))*inv;
             next[i]+=stride[i];a=b;ga=gb;
         }
     }
@@ -200,6 +226,10 @@ struct Scene{
                 float z=cam.eye.z/max(.0001f,-dir.z);
                 V p=cam.eye+dir*z;
                 V col;
+#ifdef CANVAS_3B
+                if(section(dir,z,col)){}
+                else
+#endif
                 if(p.x>=0&&p.x<1000&&p.y>=0&&p.y<1000){
                     float dz=rayDepth(p,dir);
                     p=p-dir*dz;z-=dz;
@@ -305,8 +335,8 @@ struct Scene{
             V u=b.pt[0]-origin;
             rx=max(rx,abs(across.dot(u)));ry=max(ry,abs(along.dot(u)));
             if(++idx%2==0||hairs.size()<120)
-                for(int j=0;j<8;j++)cast(b.pt[j],b.pt[j+1],mix(b.rootRadius,b.tipRadius,j*.125f),
-                     mix(b.rootRadius,b.tipRadius,(j+1)*.125f),1);
+                for(int j=0;j<links;j++)cast(b.pt[j],b.pt[j+1],mix(b.rootRadius,b.tipRadius,float(j)/links),
+                     mix(b.rootRadius,b.tipRadius,float(j+1)/links),1);
         }
         rx=max(3.f,rx+1.15f);ry=max(2.5f,ry+1.15f);
         float neck=clamp(rx*.61f,5.6f,16.f);
@@ -327,13 +357,13 @@ struct Scene{
             V tip=b.color*(.85f+.13f*seed)+V{8,8,6};
             V lastColor;
             V lastPt;
-            for(int j=0;j<=8;j++){
+            for(int j=0;j<=links;j++){
                 V pt=cam.project(b.pt[j]);
-                float t=j*.125f;
+                float t=float(j)/links;
                 float k=soft((t-.24f-.12f*seed)*1.8f)*(.69f+.31f*wet);
                 V color=mix(body*(.67f+.49f*sinf(t*3.14f)),tip,k);
                 if(j){
-                    float ra=mix(b.rootRadius,b.tipRadius,t-.125f);
+                    float ra=mix(b.rootRadius,b.tipRadius,t-1.f/links);
                     float rb=mix(b.rootRadius,b.tipRadius,t);
                     strand(lastPt,pt,ra,rb,lastColor,color);
                 }
@@ -385,20 +415,33 @@ struct Scene{
 };
 int main(int argc,char **argv){
     try{
+#ifdef CANVAS_3B
+        if(argc!=4 && argc!=5)throw runtime_error("canvas-view scene path width [cutY]");
+#else
         if(argc!=4)throw runtime_error("view3d capture.scene camera.txt width > frames.rgb");
+#endif
         FILE*in=fopen(argv[1],"rb");
         ifstream path(argv[2]);
         unsigned header[3];
-        if(!in||!path||fread(header,4,3,in)!=3||header[0]!=0x3243504d||header[1]<128||header[1]>2048)
+        if(!in||!path||fread(header,4,3,in)!=3||header[0]!=magic||header[1]<128||header[1]>2048)
             throw runtime_error("invalid scene or camera path");
+#ifdef CANVAS_3B
+        if(header[1]!=1000)throw runtime_error("invalid board size");
+#endif
         int w=stoi(argv[3]);
         if(w<128||w>4096)throw runtime_error("bad image size");
         Scene s(w,header[1]);
+#ifdef CANVAS_3B
+        if(argc==5)s.cut=stof(argv[4]);
+#endif
         int current=-1,k;float x,y,z,az,angle,span;
         while(path>>k>>x>>y>>z>>az>>angle>>span){
             if(k<0||k<current||span<35||angle>78||angle<0)throw runtime_error("bad camera key");
             while(current<k){s.ingest(in);current++;}
             s.cam.place(x,y,z,az,angle,span,w);
+#ifdef CANVAS_3B
+            s.prepare();
+#endif
             s.brush();
             if(fwrite(s.frame.data(),3,w*w,stdout)!=size_t(w*w))throw runtime_error("pipe closed");
         }

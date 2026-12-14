@@ -44,3 +44,12 @@ view3d: view3d.cpp surface.h
 test-spatial: mobicat-paint view3d
 	python3 test-spatial.py
 	python3 test-surface.py
+
+.PHONY: canvas test-canvas
+canvas: canvas-paint canvas-view
+canvas-paint: mobicat-paint.cpp $(wildcard *.h)
+	$(CXX) $(CXXFLAGS) -DCANVAS_3B $< -o $@
+canvas-view: view3d.cpp surface.h cloth.h linen.h
+	$(CXX) $(CXXFLAGS) -DCANVAS_3B -fopenmp $< -o $@
+test-canvas: canvas
+	python3 test-canvas.py

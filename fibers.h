@@ -1,10 +1,19 @@
+#ifdef CANVAS_3B
+constexpr int N=24;
+#else
 constexpr int N=8;
+#endif
 struct Hair {
     V x[N+1],old[N+1],velocity[N+1];
     Film paintAt[N+1];
     float u,v,rest,stiff,grip,initial,stock;
     float slant=0,rake=0,bend[N+1]={},wick=1,curve=0,split=0;
     V restBend;
+#ifdef CANVAS_3B
+    float angle=0,omega=0;
+    V heading;
+    float mode[N]={};
+#endif
     float baseRadius=.5f,tipRatio=.60f;
     float radius(int j,float scale)const{
         return scale*baseRadius*(1+(tipRatio-1)*j/N);

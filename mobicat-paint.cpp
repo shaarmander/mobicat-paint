@@ -65,7 +65,18 @@ struct Box{
         l=min(l,x-2); r=max(r,x+2); u=min(u,y-2); d=max(d,y+2);
     }
 };
+#ifdef CANVAS_3B
+#include "cloth.h"
+#include "pigment-grid.h"
+#endif
 struct Studio {
+#ifdef CANVAS_3B
+    Cloth cloth;
+    PigmentGrid detail;
+    void idle(int ms){
+        for(int k=0;k<ms;k++){cloth.step();advanceVideo(1);}
+    }
+#endif
     Medium medium;
     Gesture gesture;
     #include "rack.h"
@@ -342,6 +353,9 @@ struct Studio {
     void audit(){
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
+#ifdef CANVAS_3B
+        mass=detail.inventory();
+#endif
         double stored=0;
         for(auto &it:rack)stored+=it.second.wet()+it.second.residue;
         double err=abs(mass+stored+removed+remaining-input)/max(1.,input);
@@ -368,6 +382,10 @@ int main(int argc,char**argv){
         if(a.meter)cout<<"stroke,label,ms,x,y,pressure,yaw,tilt,roll,contact,fibers,net_paint,speed\n";
         a.record=argc>3&&string(argv[3])=="record";
         if(argc>4)a.choose(argv[4]);
+#ifdef CANVAS_3B
+        if(w!=1000||string(paint.name)!="oil"||!(a.spatial||a.trace||a.meter))
+            throw runtime_error("canvas-paint requires 1000, oil and spatial|meter|trace");
+#endif
         if(argc>5){
             a.motion=fopen(argv[5],"wx");
             if(!a.motion)throw runtime_error("motion CSV must be a new file");
@@ -387,6 +405,18 @@ int main(int argc,char**argv){
                 else throw runtime_error("expected at or end");
                 continue;
             }
+#ifdef CANVAS_3B
+            if(cmd=="support"){
+                string kind,tail;int density;
+                if(started||!(ss>>kind>>density)||ss>>tail||
+                   (density!=4&&density!=8&&density!=16&&density!=32))
+                   throw runtime_error("begin with support rigid|tight|loose 4|8|16|32");
+                a.cloth.set(kind);a.detail.density=density;continue;
+            }
+            if(cmd=="handle"||cmd=="paint"||cmd=="rest"||cmd=="@"||
+               (cmd=="gesture"&&(!a.tool||a.tool->pad()||a.tool->shape.empty())))
+                throw runtime_error("use named fiber brushes, timed gestures and wait_ms");
+#endif
             if(cmd=="motor"){
                 string mode,tail;
                 if(!(ss>>mode)||ss>>tail)throw runtime_error("motor off|normal|loose|firm");
@@ -415,7 +445,11 @@ int main(int argc,char**argv){
                 string tail;
                 if(!(ss>>ms)||ss>>tail||ms<0||ms>30000)throw runtime_error("invalid wait_ms");
                 a.clock+=ms*.001f;
+#ifdef CANVAS_3B
+                a.idle(ms);
+#else
                 a.advanceVideo(ms);
+#endif
                 continue;
             }
             if(cmd[0]=='!'){
@@ -439,6 +473,9 @@ int main(int argc,char**argv){
                     throw runtime_error("invalid brush");
                 continue;
             }
+#ifdef CANVAS_3B
+            throw runtime_error("expected a timed gesture on the canvas");
+#endif
             if(a.tool)throw runtime_error("use tool off before legacy strokes");
             V c;
             if(cmd=="mix"){

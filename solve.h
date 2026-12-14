@@ -1,4 +1,7 @@
     #include "contact.h"
+#ifdef CANVAS_3B
+    #include "rod.h"
+#endif
     void simulate(const vector<V>& path,float width,float length,Settings s,V color,float alpha){
         const bool timed=gesture.ms>0;
         const float startTime=clock;
@@ -56,6 +59,9 @@
         float smooth=.5f;
         V lastHandle;
         for(int k=0;k<=ticks;k++){
+#ifdef CANVAS_3B
+            if(k)cloth.step();
+#endif
             V normal,axis,handle;
             Gesture::Key key{};
             if(timed){
@@ -122,11 +128,16 @@
             }
             V delta=k?handle-lastHandle:V{};
             lastHandle=handle;
+#ifndef CANVAS_3B
             float coupling=.90f-.13f*sat(s.flex);
             float reach=clamp(span*2.9f/sqrtf(count*9.f),.65f,3.f);
             if(!pad&&k>0&&k%4==1)hashLinks+=grid.rebuild(hairs,reach);
+#endif
             if(!pad)for(int q=0;q<count;q++)for(int j=1;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
             int active=0;
+#ifdef CANVAS_3B
+            active=rods(hairs,handle,direction,normal,axis,cr,sr,span,s,alpha,delta,k,memory);
+#else
             if(pad){
                 if(k>0)active=touchPad(*tool,key,direction,normal,cr,sr,span,delta,alpha);
             }else for(int q=0;q<count;q++){
@@ -246,6 +257,7 @@
                 settleLinks(b,direction);
                 for(int j=2;j<=N;j++)b.velocity[j]=(b.x[j]-b.old[j])-delta*coupling;
             }
+#endif
             if(motor)arm.load+=.12f*(active/float(count)-arm.load);
             steps++;
             if(timed && meter)

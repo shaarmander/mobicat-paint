@@ -57,6 +57,9 @@ void approach(int n){
         arm.drive(mix(begin,end,Arm::ease(sat(i/(n*.82f)))),gesture.diameter,0,true);
         auto orientation=first;
         arm.orient(orientation,false);
+#ifdef CANVAS_3B
+        cloth.step();
+#endif
         if(cinema)airborne(i,n);
         advanceVideo(1);
         logMotion(true,i,0,0);
@@ -181,6 +184,13 @@ void buildBrush(Tool &t,float span){
             float d=1-(1-mat.tip)*j/N;
             b.bend[j]=max(.012f,d*d*d*d);
         }
+#ifdef CANVAS_3B
+        // Integrate lever arm / EI along the rod to obtain the lowest
+        // loaded bending mode. Normalize only the angular shape.
+        for(int j=1;j<N;j++)
+            b.mode[j]=b.mode[j-1]+(1-float(j)/N)/b.bend[j];
+        for(int j=1;j<N;j++)b.mode[j]/=b.mode[N-1];
+#endif
         b.curve=(mat.curl+.07f*t.wear)*noise();
         b.split=(noise()+1)*.5f<mat.flags+.23f*t.wear?(.4f+.18f*noise())*gauge:0;
         b.grip=mat.release*(1+.17f*noise());b.wick=mat.wick;
