@@ -1,9 +1,4 @@
-    float surfaceAt(V p,float width) const {
-        int x=int(p.x+.5f),y=int(p.y+.5f);
-        if(x<0||x>=w||y<0||y>=w)return 0;
-        auto &pixel=board[y*w+x];
-        return min(width*.034f,.052f*scale*pixel.top())+min(.03f*scale,width*.006f)*pixel.tooth;
-    }
+    #include "contact.h"
     void simulate(const vector<V>& path,float width,float length,Settings s,V color,float alpha){
         const bool timed=gesture.ms>0;
         const float startTime=clock;
@@ -130,7 +125,7 @@
             float coupling=.90f-.13f*sat(s.flex);
             float reach=clamp(span*2.9f/sqrtf(count*9.f),.65f,3.f);
             if(!pad&&k>0&&k%4==1)hashLinks+=grid.rebuild(hairs,reach);
-            if(!pad)for(int q=0;q<count;q++)for(int j=2;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
+            if(!pad)for(int q=0;q<count;q++)for(int j=1;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
             int active=0;
             if(pad){
                 if(k>0)active=touchPad(*tool,key,direction,normal,cr,sr,span,delta,alpha);
@@ -159,15 +154,16 @@
                         b.x[j]=root+shaft*(b.rest*j)+bend+b.restBend*(j*(j-1)*.5f*(1-memory));
                         b.velocity[j]=carry(b.velocity[j]);
                     }
+                    settleLinks(b,direction);
                     continue;
                 }
                 b.x[0]=root;b.x[1]=root+shaft*b.rest;
-                float surface[N+1]={},load[N+1]={};
+                float surface[N+1]={},load[N+1]={},where[N+1]={};
                 for(int j=2;j<=N;j++){
                     V rest=root+shaft*(b.rest*j)+b.restBend*(j*(j-1)*.5f);
                     V proposal=b.x[j]+delta*coupling+b.velocity[j]*.47f;
                     b.x[j]=mix(proposal,rest,.14f/(.45f+s.flex));
-                    surface[j]=surfaceAt(b.x[j],span);
+                    surface[j]=surfaceAt(b.x[j])+b.radius(j,scale);
                 }
                 if(b.mate>=0){
                     Hair &other=hairs[b.mate];
@@ -180,7 +176,7 @@
                 }
                 project(b,s.flex,surface,load);
                 for(int j=2;j<=N;j++){
-                    float h=surfaceAt(b.x[j],span);
+                    float h=surfaceAt(b.x[j])+b.radius(j,scale);
                     if(b.x[j].z<h){load[j]+=h-b.x[j].z;b.x[j].z=h;}
                     V move=b.x[j]-b.old[j];
                     if(load[j]>0){
@@ -189,27 +185,15 @@
                         float limit=min(.75f*ds,paint.drag*load[j]);
                         float amount=slip<=limit?1.f:.63f*limit/max(.0001f,slip);
                         b.x[j].x-=move.x*amount;b.x[j].y-=move.y*amount;
-                        b.x[j].z=max(b.x[j].z,surfaceAt(b.x[j],span));
+                        b.x[j].z=max(b.x[j].z,surfaceAt(b.x[j])+b.radius(j,scale));
                     }
-                    // Hard final length projection. Intersect a sphere about
-                    // the preceding node with the local canvas tangent plane.
-                    V parent=b.x[j-1],unit=b.x[j]-parent;
-                    unit=unit.norm()<1e-6f?shaft:unit/unit.norm();
-                    V resolved=parent+unit*b.rest;
-                    float plane=surfaceAt(resolved,span);
-                    for(int pass=0;pass<4 && resolved.z<plane;pass++){
-                        load[j]+=plane-resolved.z;
-                        float dz=clamp(plane-parent.z,-b.rest,b.rest);
-                        V across={unit.x,unit.y,0};
-                        if(across.length()<.00001f)across=direction*(-1);
-                        float horizontal=sqrtf(max(0.f,b.rest*b.rest-dz*dz));
-                        resolved=parent+across*(horizontal/across.length())+V{0,0,dz};
-                        resolved.z=parent.z+dz;
-                        plane=max(plane,surfaceAt(resolved,span));
-                        if(plane-resolved.z<.0001f)break;
-                    }
-                    b.x[j]=resolved;
-                    if(resolved.z>surfaceAt(resolved,span)+.09f*scale)load[j]=0;
+                    where[j]=1;
+                    V parent=b.x[j-1];
+                    b.x[j]=fitLink(parent,b.x[j],direction,b.rest,b.radius(j-1,scale),
+                                   b.radius(j,scale),load[j],where[j]);
+                    V point=mix(parent,b.x[j],where[j]);
+                    float radius=b.radius(j-1,scale)*(1-where[j])+b.radius(j,scale)*where[j];
+                    if(load[j]>0 && point.z>surfaceAt(point)+radius+.09f*scale)load[j]=0;
                     b.velocity[j]=(b.x[j]-b.old[j])-delta*coupling;
                     float strain=fabsf((b.x[j]-b.x[j-1]).norm()/b.rest-1);
                     maxStrain=max(maxStrain,strain);
@@ -220,7 +204,8 @@
                     // The normal multiplier, rather than an XY mask, gates contact.
                     float force=1-expf(-load[j]/(.021f*L));
                     float strength=alpha*(span/count)*2.50f*force*b.grip;
-                    V move=b.x[j]-b.old[j];
+                    V old=mix(b.old[j-1],b.old[j],where[j]);
+                    V move=mix(b.x[j-1],b.x[j],where[j])-old;
                     float swept=min(1.45f*ds,move.length());
                     // Sliding transfer plus pressure-dependent contact over time.
                     // One step = 1 ms, with a reference wicking rate in board units/s.
@@ -228,7 +213,7 @@
                     int samples=1+int(move.length()/.87f);
                     int sx=roundf(normal.x*(side<0?-1:1)),sy=roundf(normal.y*(side<0?-1:1));
                     for(int m=1;m<=samples;m++){
-                        V hit=b.old[j]+move*(float(m)/samples);
+                        V hit=old+move*(float(m)/samples);
                         int branches=(b.split>0&&j==N)?2:1;
                         for(int fork=0;fork<branches;fork++){
                             V lobe=hit+normal*(branches==1?0:(fork?1:-1)*b.split*scale);
@@ -254,6 +239,12 @@
                     float feed=min(src.h,.68f*b.wick*max(0.f,cap-dst.h));
                     dst.receive(src.k,feed);src.h-=feed;
                 }
+            }
+            // Ink placed by later fibers can raise the surface underneath
+            // earlier ones. Resolve once more without adding a second dose.
+            if(active && !pad)for(auto &b:hairs){
+                settleLinks(b,direction);
+                for(int j=2;j<=N;j++)b.velocity[j]=(b.x[j]-b.old[j])-delta*coupling;
             }
             if(motor)arm.load+=.12f*(active/float(count)-arm.load);
             steps++;

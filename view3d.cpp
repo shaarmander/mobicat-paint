@@ -21,6 +21,7 @@ struct V{
     float mag()const{return sqrtf(dot(*this));}
     V unit()const{return *this*(1/max(1.e-6f,mag()));}
 };
+#include "surface.h"
 template<class T> T mix(T a,T b,float t){return a+(b-a)*t;}
 float sat(float x){return clamp(x,0.f,1.f);}
 float sq(float v){return v*v;}
@@ -37,9 +38,10 @@ float noise(float x,float y){
     return mix(mix(hash2(i,j),hash2(i+1,j),soft(x-i)),mix(hash2(i,j+1),hash2(i+1,j+1),soft(x-i)),soft(y-j));
 }
 struct Pose{float stroke,phase,active,count,width;V root,axis;float cr,sr,press,cells;};
-struct Hair{V pt[9],color;float load;};
-static_assert(sizeof(Pose)==60 && sizeof(Hair)==124);
-struct Texel{unsigned char r,g,b,height,wet;};
+struct Hair{V pt[9],color;float load,rootRadius,tipRadius;};
+static_assert(sizeof(Pose)==60 && sizeof(Hair)==132);
+struct Texel{unsigned char r,g,b,wet;float height;};
+static_assert(sizeof(Texel)==8);
 struct Film{V c;float dx,dy,h,wet;};
 struct Vertex{V p,c;};
 struct Lens{
@@ -107,9 +109,9 @@ struct Scene{
         for(int j=max(0,t-1);j<min(t+h+1,n);j++)for(int i=max(0,l-1);i<min(l+w+1,n);i++){
             int k=j*n+i;
             auto p=canvas[k];
-            float dx=.016f*(int(canvas[i?k-1:k].height)-canvas[i==n-1?k:k+1].height);
-            float dy=.016f*(int(canvas[j?k-n:k].height)-canvas[j==n-1?k:k+n].height);
-            film[k]={{float(p.r),float(p.g),float(p.b)},dx,dy,p.height*.008f,p.wet*.00392f};
+            float dx=.5f/scale*(canvas[i?k-1:k].height-canvas[i==n-1?k:k+1].height);
+            float dy=.5f/scale*(canvas[j?k-n:k].height-canvas[j==n-1?k:k+n].height);
+            film[k]={{float(p.r),float(p.g),float(p.b)},dx,dy,p.height,p.wet*.00392f};
         }
     }
     // Filtered projection of the brush onto the board from a softbox.
@@ -158,6 +160,35 @@ struct Scene{
         V result=color*tint+V{1,.98f,.91f}*(sheen*24+clamp(-nx*9-ny*6,-8.f,10.f));
         return result*(fade*(1-.61f*sh));
     }
+    // Intersect camera rays with exactly the same triangles as contact.
+    // Walk the three grid-line families from above the highest possible
+    // deposit. Within each interval the ray-to-triangle gap is linear.
+    float rayDepth(V p,V dir)const{
+        float inv=1/max(.01f,-dir.z);
+        V start=(p-dir*(surfaceCeiling*inv))*(1/scale);
+        V step=dir*(inv/scale);
+        float f[]={start.x,start.y,start.x+start.y};
+        float slope[]={step.x,step.y,step.x+step.y};
+        float next[3],stride[3];
+        for(int i=0;i<3;i++){
+            float u=f[i]-floorf(f[i]);
+            stride[i]=1/max(1.e-8f,abs(slope[i]));
+            next[i]=(slope[i]>0?1-u:u)*stride[i];
+        }
+        auto gap=[&](float t){
+            return surfaceCeiling-t-triangleHeight(start.x+t*step.x,start.y+t*step.y,
+                                                  n,[&](int k){return film[k].h;});
+        };
+        float a=0,ga=gap(a);
+        while(true){
+            int i=next[0]<next[1]?0:1;
+            if(next[2]<next[i])i=2;
+            float b=min(next[i],surfaceCeiling+.05f),gb=gap(b);
+            if(gb<=0 || b>=surfaceCeiling+.05f)
+                return (surfaceCeiling-a-(b-a)*(ga/max(ga-gb,1.e-9f)))*inv;
+            next[i]+=stride[i];a=b;ga=gb;
+        }
+    }
     void ground(){
         V half=(cam.back+V{-.57f,-.38f,1}.unit()).unit();
         #pragma omp parallel for schedule(static)
@@ -170,9 +201,7 @@ struct Scene{
                 V p=cam.eye+dir*z;
                 V col;
                 if(p.x>=0&&p.x<1000&&p.y>=0&&p.y<1000){
-                    // One height-field ray correction for the textured top surface.
-                    float h=film[min(n-1,int(p.y/scale))*n+min(n-1,int(p.x/scale))].h;
-                    float dz=h/max(.12f,-dir.z);
+                    float dz=rayDepth(p,dir);
                     p=p-dir*dz;z-=dz;
                     col=paper(clamp(p.x,0.f,999.99f),clamp(p.y,0.f,999.99f),half);
                 }else{
@@ -223,24 +252,26 @@ struct Scene{
     }
     // Tapered, depth-tested fiber capsules. Width and highlights are sampled
     // in camera space so a strand stays visible well below one pixel.
-    void strand(V a,V b,float radius,V ca,V cb){
+    void strand(V a,V b,float ra,float rb,V ca,V cb){
         if(a.z<1||b.z<1)return;
         V v=b-a;
         float inv=1/max(1.e-7f,v.x*v.x+v.y*v.y);
-        float rad=cam.f*radius*2/(a.z+b.z),r=rad+.68f;
+        float size=cam.f*2/(a.z+b.z),r=size*max(ra,rb)+.68f;
         int xl=max(0,int(min(a.x,b.x)-r)),yl=max(0,int(min(a.y,b.y)-r));
         int xr=min(W-1,int(max(a.x,b.x)+r)),yr=min(W-1,int(max(a.y,b.y)+r));
         for(int y=yl;y<=yr;y++)for(int x=xl;x<=xr;x++){
             float dx=x+.5f-a.x,dy=y+.5f-a.y;
-            float t=sat((dx*v.x+dy*v.y)*inv),z=a.z+t*v.z-radius*.8f;
+            float t=sat((dx*v.x+dy*v.y)*inv);
+            float radius=mix(ra,rb,t),rad=size*radius;
+            float d=sq(dx-t*v.x)+sq(dy-t*v.y);
+            if(d>sq(rad+.68f))continue;
+            float z=a.z+t*v.z-sqrtf(max(0.f,radius*radius-d/(size*size)));
             int i=y*W+x;
             if(z>=depth[i])continue;
-            float d=sq(dx-t*v.x)+sq(dy-t*v.y);
-            if(d>r*r)continue;
-            float alpha=sat(r-sqrtf(d))*min(1.f,rad*2);
+            float alpha=sat(rad+.68f-sqrtf(d))*min(1.f,rad*2);
             if(alpha>.36f)depth[i]=z;
             V back={float(frame[i][0]),float(frame[i][1]),float(frame[i][2])};
-            frame[i]=rgb(mix(back,mix(ca,cb,t)*(1.03f-.34f*d/(r*r)),alpha));
+            frame[i]=rgb(mix(back,mix(ca,cb,t)*(1.03f-.34f*d/sq(rad+.68f)),alpha));
         }
     }
     V coat(V n,V view,int mat,float u){
@@ -274,7 +305,8 @@ struct Scene{
             V u=b.pt[0]-origin;
             rx=max(rx,abs(across.dot(u)));ry=max(ry,abs(along.dot(u)));
             if(++idx%2==0||hairs.size()<120)
-                for(int j=0;j<8;j++)cast(b.pt[j],b.pt[j+1],1.65f,1.65f,1);
+                for(int j=0;j<8;j++)cast(b.pt[j],b.pt[j+1],mix(b.rootRadius,b.tipRadius,j*.125f),
+                     mix(b.rootRadius,b.tipRadius,(j+1)*.125f),1);
         }
         rx=max(3.f,rx+1.15f);ry=max(2.5f,ry+1.15f);
         float neck=clamp(rx*.61f,5.6f,16.f);
@@ -301,8 +333,9 @@ struct Scene{
                 float k=soft((t-.24f-.12f*seed)*1.8f)*(.69f+.31f*wet);
                 V color=mix(body*(.67f+.49f*sinf(t*3.14f)),tip,k);
                 if(j){
-                    float w=(.88f+.26f*seed)*(1-.28f*t)*max(.55f,scale);
-                    strand(lastPt,pt,w,lastColor,color);
+                    float ra=mix(b.rootRadius,b.tipRadius,t-.125f);
+                    float rb=mix(b.rootRadius,b.tipRadius,t);
+                    strand(lastPt,pt,ra,rb,lastColor,color);
                 }
                 lastPt=pt;lastColor=color;
             }
@@ -356,7 +389,7 @@ int main(int argc,char **argv){
         FILE*in=fopen(argv[1],"rb");
         ifstream path(argv[2]);
         unsigned header[3];
-        if(!in||!path||fread(header,4,3,in)!=3||header[0]!=0x3143504d||header[1]<128||header[1]>2048)
+        if(!in||!path||fread(header,4,3,in)!=3||header[0]!=0x3243504d||header[1]<128||header[1]>2048)
             throw runtime_error("invalid scene or camera path");
         int w=stoi(argv[3]);
         if(w<128||w>4096)throw runtime_error("bad image size");

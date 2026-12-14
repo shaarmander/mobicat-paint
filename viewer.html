@@ -35,14 +35,23 @@ function shader(type,src){
  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s
 }
 const pr=gl.createProgram();
+const relief=gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS)>0;
 gl.attachShader(pr,shader(gl.VERTEX_SHADER,`
 attribute vec3 pos,col;attribute vec2 uv;
 uniform vec3 right,down,back,eye;uniform vec2 lens;
 varying vec3 shade;varying vec2 tex;
+uniform sampler2D surface;
+uniform vec4 grid;
 void main(){
- vec3 v=pos-eye;float z=-dot(v,back);
- gl_Position=vec4(lens.x*dot(v,right),-lens.y*dot(v,down),1.0002*z-2.0002,z);
+ vec3 p=pos;
  shade=col;tex=uv;
+ ${relief?`if(grid.z>0.0){
+    vec2 ij=min(grid.xy+pos.xy*grid.z,vec2(grid.w));
+    tex=(ij+.5)/grid.w;
+    p=vec3(ij*(1000.0/grid.w),(texture2D(surface,tex).a*255.0-63.0)/256.0-.05);
+ }`:''}
+ vec3 v=p-eye;float z=-dot(v,back);
+ gl_Position=vec4(lens.x*dot(v,right),-lens.y*dot(v,down),1.0002*z-2.0002,z);
 }`));
 gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,`
 precision highp float;
@@ -60,14 +69,19 @@ void main(){
 gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
 gl.enable(gl.DEPTH_TEST);gl.clearColor(.14,.09,.07,1);
 const u={};for(const name of ['right','down','back','eye','lens'])u[name]=gl.getUniformLocation(pr,name);
-gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+const dynamic=gl.createBuffer(),tile=gl.createBuffer(),indices=gl.createBuffer();
+const grid=gl.getUniformLocation(pr,'grid');
+function bind(buffer){
+gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
 for(const [name,size,off] of [['pos',3,0],['col',3,12],['uv',2,24]]){
  const a=gl.getAttribLocation(pr,name);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,32,off)
 }
+}
+bind(dynamic);
 const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
 for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-const board=document.createElement('canvas');board.width=board.height=N;const ctx=board.getContext('2d',{alpha:false});
+const board=document.createElement('canvas');board.width=board.height=N;const ctx=board.getContext('2d');
 const cache=new Map();
 function atlas(i){
  if(!cache.has(i)){
@@ -85,7 +99,7 @@ function update(i){
  if(loaded===i)return true;
  if(loaded<start||loaded>i)loaded=start-1;
  for(let j=loaded+1;j<=i;j++){
-    const [,,x,y,l,t,w,h]=replayFrames[j][0];if(w*h)ctx.drawImage(im,x,y,w,h,l,t,w,h)
+    const [,,x,y,l,t,w,h]=replayFrames[j][0];if(w*h){ctx.clearRect(l,t,w,h);ctx.drawImage(im,x,y,w,h,l,t,w,h)}
  }
  loaded=i;
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,board);
@@ -100,10 +114,36 @@ function vertex(v,c,x=-1,y=0){
  array[at++]=v[0];array[at++]=v[1];array[at++]=v[2];array[at++]=c[0];array[at++]=c[1];array[at++]=c[2];array[at++]=x;array[at++]=y
 }
 function quad(a,b,c,d,co){for(const p of [a,b,c,a,c,d])vertex(p,co)}
+// Reuse a single indexed tile. Full vertex density for the tracking
+// camera, reduced tessellation when the whole board is visible.
+const tileSize=96;
+if(relief){
+ const ix=[];
+ for(let y=0;y<=tileSize;y++)for(let x=0;x<=tileSize;x++){
+    vertex([x,y,0],[1,1,1],0,0);
+    if(x<tileSize&&y<tileSize){
+       const a=y*(tileSize+1)+x,b=a+tileSize+1;
+       ix.push(a,a+1,b,b,a+1,b+1)
+    }
+ }
+ bind(tile);gl.bufferData(gl.ARRAY_BUFFER,array.subarray(0,at),gl.STATIC_DRAW);at=0;
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indices);
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW);
+ bind(dynamic)
+}
+function terrain(){
+ const step=Math.max(1,Math.ceil(N/(tracking?1024:320*zoom)));
+ bind(tile);
+ for(let y=0;y<N;y+=tileSize*step)for(let x=0;x<N;x+=tileSize*step){
+    gl.uniform4f(grid,x,y,step,N);
+    gl.drawElements(gl.TRIANGLES,tileSize*tileSize*6,gl.UNSIGNED_SHORT,0)
+ }
+ gl.uniform4f(grid,0,0,0,N);bind(dynamic)
+}
 function table(){
  const w=[1,1,1],rim=[.56,.45,.33];
  const a=[0,0,0],b=[1000,0,0],c=[1000,1000,0],d=[0,1000,0];
- for(const p of [a,b,c,a,c,d])vertex(p,w,p[0]/1000,p[1]/1000);
+ if(relief)terrain();else for(const p of [a,b,c,a,c,d])vertex(p,w,p[0]/1000,p[1]/1000);
  for(const [p,q] of [[a,b],[b,c],[c,d],[d,a]])quad(p,q,add(q,[0,0,-36]),add(p,[0,0,-36]),rim);
  for(const p of [[-9500,-9500],[10500,-9500],[10500,10500],[-9500,-9500],[10500,10500],[-9500,10500]])
     vertex([...p,-36.5],[.265,.17,.122],-2,p[1]*.73+p[0]*.24)
@@ -137,6 +177,7 @@ function brush(i,h){
  for(let j=0;j<count;j++){
     const rgb=buffer.subarray(base+54*count+j*3,base+54*count+j*3+3);
     const color=Array.from(rgb,v=>v/255);
+    const radius=k=>(buffer[base+57*count+2*j]*(8-k)+buffer[base+57*count+2*j+1]*k)/(8*255);
     let prev,pc;
     for(let k=0;k<9;k++){
         const p=add(root,[0,2,4].map(o=>raw.getInt16(base+54*j+k*6+o,true)*K/32));
@@ -144,8 +185,8 @@ function brush(i,h){
         let co=mix([.79,.51,.23],color,clamp((k-2)/6,0,1));
         co=mul(co,.8+.18*Math.cos(j*19.12));
         if(k){
-            const side=mul(unit(cross(sub(p,prev),sub(eye,p))),Math.max(.77,.94*width/count)*(1.15-.045*k));
-            const p1=add(prev,side),p2=sub(prev,side),p3=sub(p,side),p4=add(p,side);
+            const axis=unit(cross(sub(p,prev),sub(eye,p))),side=mul(axis,radius(k-1)),tipSide=mul(axis,radius(k));
+            const p1=add(prev,side),p2=sub(prev,side),p3=sub(p,tipSide),p4=add(p,tipSide);
             vertex(p1,pc);vertex(p2,pc);vertex(p3,co);vertex(p1,pc);vertex(p3,co);vertex(p4,co)
         }
         prev=p;pc=co

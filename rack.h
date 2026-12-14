@@ -175,6 +175,7 @@ void buildBrush(Tool &t,float span){
         b.rest=sqrtf(height*height+across*across+fore*fore)/N;
         b.slant=across/height;b.rake=fore/height;
         float gauge=mat.gauge*(1+.12f*noise());
+        b.baseRadius=.55f*gauge;b.tipRatio=mat.tip;
         b.stiff=mat.modulus*gauge*gauge*gauge*gauge;
         for(int j=1;j<N;j++){
             float d=1-(1-mat.tip)*j/N;

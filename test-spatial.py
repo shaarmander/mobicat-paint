@@ -19,6 +19,7 @@ def verify(path):
     for atlas in atlases:
         with Image.open(BytesIO(base64.b64decode(atlas))) as img:
             img.load()
+            assert 'A' in img.getbands()
             sizes.append(img.size)
     touched=set()
     for index,(meta,head) in enumerate(frames):
@@ -30,7 +31,7 @@ def verify(path):
             assert l+w<=size and t+h<=size
         assert offset==at
         if head[2]:touched.add(int(head[0]))
-        offset+=int(head[3])*57
+        offset+=int(head[3])*59
     assert offset==len(stream)
     return count,len(touched),len(frames)
 

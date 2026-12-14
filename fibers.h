@@ -5,6 +5,10 @@ struct Hair {
     float u,v,rest,stiff,grip,initial,stock;
     float slant=0,rake=0,bend[N+1]={},wick=1,curve=0,split=0;
     V restBend;
+    float baseRadius=.5f,tipRatio=.60f;
+    float radius(int j,float scale)const{
+        return scale*baseRadius*(1+(tipRatio-1)*j/N);
+    }
     int next=-1,mate=-1;
 };
 float sq(V d){return d.x*d.x+d.y*d.y+d.z*d.z;}

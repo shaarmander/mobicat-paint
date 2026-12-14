@@ -25,7 +25,7 @@ def capture(project, target, speed=4, rates=None, still=os.devnull):
             raise ValueError('The spatial camera currently takes fiber brushes only.')
     if not count:raise ValueError('Empty painting')
     with open(target,'xb') as out:
-        out.write(struct.pack('=4sII',b'MPC1',project.size,count))
+        out.write(struct.pack('=4sII',b'MPC2',project.size,count))
         out.flush()
         subprocess.run([ENGINE,str(project.size),still,'spatial',project.medium],
                        input=('\n'.join(script)+'\n').encode(),stdout=out,check=True)
@@ -34,13 +34,13 @@ def poses(path):
     """Read frame metadata without loading the whole scene."""
     with open(path,'rb') as fp:
         magic,size,count=struct.unpack('=4sII',fp.read(12))
-        if magic!=b'MPC1':raise ValueError('Invalid spatial capture')
+        if magic!=b'MPC2':raise ValueError('Invalid spatial capture')
         while buf:=fp.read(60):
             h=np.frombuffer(buf,np.float32)
-            xyz=np.frombuffer(fp.read(int(h[3])*124),np.float32).reshape(-1,31)
+            xyz=np.frombuffer(fp.read(int(h[3])*132),np.float32).reshape(-1,33)
             tip=xyz[:,24:27].mean(0)*1000/size if len(xyz) else [500,500,0]
             l,t,w,b=struct.unpack('=4i',fp.read(16))
-            fp.seek(w*b*5,1)
+            fp.seek(w*b*8,1)
             yield [*h[:4],h[4]*1000/size,*tip]
 
 def lens_keys(data, closeups=()):

@@ -56,6 +56,7 @@ struct Settings {
 };
 #include "toolkit.h"
 #include "fibers.h"
+#include "surface.h"
 #include "gesture.h"
 #include "motor.h"
 struct Box{

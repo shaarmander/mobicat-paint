@@ -14,7 +14,19 @@ void airborne(int elapsedMs,int n){
     float span=tool->width*scale;
     float u=sat(float(elapsedMs)/n);
     float h=scale*62*4*u*(1-u)+.027f*tool->reach;
-    shot={2,0,span,cosf(r),sinf(r),0,V{at.x*scale,at.y*scale,h}-axis*tool->reach,axis};
+    // A relaxed strand can extend below the nominal brush reach. The free
+    // arc must clear even the longest, thickest tip over a tall deposit.
+    V dir={-axis.x,-axis.y,0};
+    dir=dir/max(dir.length(),.00001f);
+    V normal={-dir.y,dir.x,0},across=normal*cosf(r)+dir*sinf(r),forward=dir*cosf(r)-normal*sinf(r);
+    float rootZ=h-axis.z*tool->reach;
+    for(const auto &b:tool->bundle){
+        V tangent=axis+across*b.slant+forward*b.rake;
+        float dz=tangent.z*b.rest*N/tangent.norm();
+        // Both z and radius are linear in the material coordinate in flight.
+        rootZ=max(rootZ,(surfaceCeiling+.01f)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
+    }
+    shot={2,0,span,cosf(r),sinf(r),0,V{at.x*scale,at.y*scale,rootZ+axis.z*tool->reach}-axis*tool->reach,axis};
 }
 void emitShot(){
     auto &s=shot;
@@ -45,6 +57,10 @@ void emitShot(){
         V color=visible(tip.k);
         fwrite(&color,sizeof(V),1,stdout);
         fwrite(&tip.h,sizeof(float),1,stdout);
+        if(spatial){
+            float radii[]={b.baseRadius,b.baseRadius*b.tipRatio};
+            fwrite(radii,sizeof(float),2,stdout);
+        }
     }
 }
 void describe(){
@@ -59,8 +75,8 @@ void describe(){
 }
 
 // Spatial stream adds a dirty rectangle of linear-depth descriptors after
-// each pose. RGB uses the normal studio finish. Last two bytes are relief
-// (1/24 film units) and mobile fraction sampled when the patch was touched.
+// each pose. RGB uses the normal studio finish. MPC2 stores RGB, wetness and a float
+// height (board units, including tooth) at each vertex.
 bool spatial=false;
 void emitPatch(Box area){
     int l=max(0,area.l),t=max(0,area.u);
@@ -68,15 +84,17 @@ void emitPatch(Box area){
     int header[]={l,t,dx,dy};
     fwrite(header,sizeof(int),4,stdout);
     if(!dx||!dy)return;
-    vector<unsigned char> row(5*dx);
+    struct Vertex {unsigned char rgb[3],wet;float z;};
+    static_assert(sizeof(Vertex)==8);
+    vector<Vertex> row(dx);
     for(int y=t;y<t+dy;y++){
         for(int x=0;x<dx;x++){
             int i=y*w+l+x;
             const auto &p=board[i];
-            for(int c=0;c<3;c++)row[5*x+c]=bytes[3*i+c];
-            row[5*x+3]=min(255.f,p.top()*24);
-            row[5*x+4]=255*sat(p.surface.h);
+            for(int c=0;c<3;c++)row[x].rgb[c]=bytes[3*i+c];
+            row[x].z=reliefHeight(p.tooth,p.top());
+            row[x].wet=255*sat(p.surface.h);
         }
-        fwrite(row.data(),1,row.size(),stdout);
+        fwrite(row.data(),sizeof(Vertex),row.size(),stdout);
     }
 }

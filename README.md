@@ -92,7 +92,7 @@ Each trace frame starts with stroke number, step, total intervals, fiber count, 
 
 ## Mechanical model
 
-The root and first link of each fiber are clamped. Each numerical step predicts the other seven nodes, then uses four XPBD sweeps for length and second-difference bending. Compliance includes the fixed step factor. Canvas height includes tooth and accumulated film. Contact uses local vertical projection, a stick threshold and bounded sliding friction. A final sphere-plane projection controls residual stretch. Contact load is a proxy from vertical corrections. No mark is deposited by an airborne brush.
+The root and first link of each fiber are clamped. Each numerical step predicts the other seven nodes, then uses four XPBD sweeps for length and second-difference bending. Compliance includes the fixed step factor. Canvas height includes tooth and accumulated film. Contact uses local vertical projection, a stick threshold and bounded sliding friction. A final fixed-length projection checks tapered segments at every triangle boundary on the textured paint surface. The 3D film camera reads the same heights. See [surface contact](SPATIAL.md#surface-contact-3a) for assumptions and tests. Contact load is a proxy from vertical corrections. No mark is deposited by an airborne brush.
 
 A 3D spatial hash is rebuilt every fourth step. Tips can attract a nearby wet neighbor, retain it over a short separation and repel it at very short range. This is sparse nearest-neighbor coupling, not full strand self-collision. Each node holds a finite local paint inventory. Capillary feed replenishes the distal nodes from their neighbors. Contact substeps can lift, mix and redistribute mobile pigment.
 
@@ -114,7 +114,7 @@ The native suite checks repeatability, no-load behavior, wet versus dry transfer
 ## Source guide
 
 - [mobicat-paint.cpp](mobicat-paint.cpp) reads strokes, maintains the canvas and renders frames.
-- [fibers.h](fibers.h) and [solve.h](solve.h) handle bristle motion, contact and paint transfer.
+- [fibers.h](fibers.h), [solve.h](solve.h), [surface.h](surface.h) and [contact.h](contact.h) handle bristle motion, contact and paint transfer.
 - [materials.h](materials.h) defines the four paints and their drying and mixing behavior.
 - [Motion.paint](Motion.paint) drives the brush demo. [Swatches.paint](Swatches.paint) is a small starting point for custom scenes.
 
