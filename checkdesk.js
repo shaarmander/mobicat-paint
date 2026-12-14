@@ -31,11 +31,14 @@ async function movePen(y){
  cv.onpointermove({...pen,timeStamp:300,clientY:y,clientX:330});
  cv.onpointerup({...pen,timeStamp:480,clientY:y,clientX:560});await settle();
 }
-await movePen(320);await movePen(400);
+$('head').value='round';$('hair').value='sable';$('wear').value='0';await movePen(320);await movePen(400);
 assert(recipe().includes('gesture pen carry'));assert.equal(recipe().split('dip ').length,2);
 $('wipe').onclick();await settle();$('rinse').onclick();await settle();$('dip').onclick();await settle();
 assert.equal($('status').textContent,'5 strokes');
 assert(recipe().includes('wipe .8')&&recipe().includes('rinse')&&recipe().includes('motor normal'));
+assert(recipe().includes(' round sable 0'));
+$('head').value='rag';await movePen(400);assert(recipe().includes(' rag cotton'));
+assert.equal($('status').textContent,'6 strokes');
 await draw('cat');assert.equal($('status').textContent,'637 strokes');console.log('Oil cat loaded');
 $('paint').value='watercolor';await $('paint').onchange();await settle();
 assert(recipe().includes('Last light'));assert(recipe().startsWith('paint watercolor'));

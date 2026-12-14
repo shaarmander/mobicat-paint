@@ -54,6 +54,7 @@ struct Medium {
 struct Settings {
     float load=1,pickup=.32,flex=1,roll=0,tilt=.25,spread=.17,pressure=1;
 };
+#include "toolkit.h"
 #include "fibers.h"
 #include "gesture.h"
 #include "motor.h"
@@ -75,6 +76,8 @@ struct Studio {
         dab=Box{};
         if(gesture.carry!=bool(tool) || (tool && tool->width!=gesture.diameter))
             throw runtime_error("use carry and the selected diameter for a named tool");
+        if(tool && tool->pad() && (trace||record))
+            throw runtime_error("fiber trace is only available for brushes");
         if(arm.mode && arm.ready){
             auto &k=gesture.keys.front();
             float gap=(V{k.x,k.y,0}-arm.goal).length();
@@ -305,6 +308,7 @@ struct Studio {
         spent+=release;
         tip.h-=release;
     }
+    #include "pads.h"
     #include "solve.h"
     void stroke(V color,float alpha,const vector<V>& pts,Settings s){
         ++number;dab=Box{};

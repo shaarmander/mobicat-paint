@@ -10,15 +10,18 @@
         const double initialNet=spent-taken;
         float span=max(width,1.f);
         int count=forced?forced:clamp(int(2.28f*span)+4,12,2400);
-        if(tool)count=tool->bundle.size();
-        maxFibers=max(maxFibers,count);
+        bool pad=tool&&tool->pad(),built=tool&&!pad&&!tool->shape.empty();
+        if(tool)count=pad?tool->cells.size():tool->bundle.size();
+        if(!pad)maxFibers=max(maxFibers,count);
         vector<Hair> fresh(tool?0:count);
         vector<Hair> &hairs=tool?tool->bundle:fresh;
         const bool motor=timed && arm.mode;
         float memory=tool && tool->used ? expf(-max(0.f,clock-tool->parked)/(.07f+.12f*s.flex)) : 0;
         Grid grid(count);
         float L=max(6.f,.75f*span+3.5f);
+        if(built)L=tool->reach;
         float maxPush=.123f*L;
+        if(built)maxPush=L*(.11f+.81f*headSpec(tool->shape).crown);
         float phi=s.roll*.017453293f,cr=cosf(phi),sr=sinf(phi);
         float incline=.30f+.46f*s.tilt;
         float lean=sinf(incline),vertical=cosf(incline);
@@ -126,16 +129,23 @@
             lastHandle=handle;
             float coupling=.90f-.13f*sat(s.flex);
             float reach=clamp(span*2.9f/sqrtf(count*9.f),.65f,3.f);
-            if(k>0&&k%4==1)hashLinks+=grid.rebuild(hairs,reach);
-            for(int q=0;q<count;q++)for(int j=2;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
+            if(!pad&&k>0&&k%4==1)hashLinks+=grid.rebuild(hairs,reach);
+            if(!pad)for(int q=0;q<count;q++)for(int j=2;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
             int active=0;
-            for(int q=0;q<count;q++){
+            if(pad){
+                if(k>0)active=touchPad(*tool,key,direction,normal,cr,sr,span,delta,alpha);
+            }else for(int q=0;q<count;q++){
                 Hair &b=hairs[q];
-                float lateral=.48f*span*b.u,fore=.10f*span*b.v;
+                float lateral=.48f*span*b.u,fore=(built?.48f:.10f)*span*b.v;
                 float side=lateral*cr-fore*sr;
                 V root=handle+normal*side+direction*(lateral*sr+fore*cr);
                 // Free bristles fan outward slightly at the clamp.
                 V shaft=axis+normal*(b.u*.064f);
+                if(built){
+                    V across=normal*cr+direction*sr,forward=direction*cr-normal*sr;
+                    shaft=axis+across*b.slant+forward*b.rake;
+                    b.restBend=across*(b.curve*b.rest*2/N);
+                }
                 shaft=shaft/shaft.norm();
                 if(!k){
                     // Transport residual bend and velocity into the next brush pose.
@@ -146,7 +156,7 @@
                     };
                     for(int j=0;j<=N;j++){
                         V bend=carry(b.x[j]-oldRoot-oldStep*j);
-                        b.x[j]=root+shaft*(b.rest*j)+bend;
+                        b.x[j]=root+shaft*(b.rest*j)+bend+b.restBend*(j*(j-1)*.5f*(1-memory));
                         b.velocity[j]=carry(b.velocity[j]);
                     }
                     continue;
@@ -154,7 +164,7 @@
                 b.x[0]=root;b.x[1]=root+shaft*b.rest;
                 float surface[N+1]={},load[N+1]={};
                 for(int j=2;j<=N;j++){
-                    V rest=root+shaft*(b.rest*j);
+                    V rest=root+shaft*(b.rest*j)+b.restBend*(j*(j-1)*.5f);
                     V proposal=b.x[j]+delta*coupling+b.velocity[j]*.47f;
                     b.x[j]=mix(proposal,rest,.14f/(.45f+s.flex));
                     surface[j]=surfaceAt(b.x[j],span);
@@ -219,17 +229,21 @@
                     int sx=roundf(normal.x*(side<0?-1:1)),sy=roundf(normal.y*(side<0?-1:1));
                     for(int m=1;m<=samples;m++){
                         V hit=b.old[j]+move*(float(m)/samples);
-                        int x=floorf(hit.x),y=floorf(hit.y);
-                        float fx=hit.x-x,fy=hit.y-y;
-                        float a=strength*sweep/samples;
-                        Film &tip=b.paintAt[j];
-                        float satn=sat(b.stock/(.33f*b.initial+.0001f));
-                        float before=tip.h;
-                        contact(tip,satn,x,y,a*(1-fx)*(1-fy),sx,sy,s);
-                        contact(tip,satn,x+1,y,a*fx*(1-fy),sx,sy,s);
-                        contact(tip,satn,x,y+1,a*(1-fx)*fy,sx,sy,s);
-                        contact(tip,satn,x+1,y+1,a*fx*fy,sx,sy,s);
-                        b.stock+=tip.h-before;
+                        int branches=(b.split>0&&j==N)?2:1;
+                        for(int fork=0;fork<branches;fork++){
+                            V lobe=hit+normal*(branches==1?0:(fork?1:-1)*b.split*scale);
+                            int x=floorf(lobe.x),y=floorf(lobe.y);
+                            float fx=lobe.x-x,fy=lobe.y-y;
+                            float a=strength*sweep/(samples*branches);
+                            Film &tip=b.paintAt[j];
+                            float satn=sat(b.stock/(.33f*b.initial+.0001f));
+                            float before=tip.h;
+                            contact(tip,satn,x,y,a*(1-fx)*(1-fy),sx,sy,s);
+                            contact(tip,satn,x+1,y,a*fx*(1-fy),sx,sy,s);
+                            contact(tip,satn,x,y+1,a*(1-fx)*fy,sx,sy,s);
+                            contact(tip,satn,x+1,y+1,a*fx*fy,sx,sy,s);
+                            b.stock+=tip.h-before;
+                        }
                     }
                 }
                 if(on)active++;
@@ -237,7 +251,7 @@
                 for(int j=N;j>0;j--){
                     Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
                     float cap=j==N?6*scale:b.initial*.045f;
-                    float feed=min(src.h,.68f*max(0.f,cap-dst.h));
+                    float feed=min(src.h,.68f*b.wick*max(0.f,cap-dst.h));
                     dst.receive(src.k,feed);src.h-=feed;
                 }
             }

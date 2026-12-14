@@ -5,7 +5,7 @@ SIZE ?= 1440
 SCORE = $(if $(filter watercolor,$(PAINT)),Paper,Drowsy)
 OUT = $(if $(filter watercolor,$(PAINT)),Paper,$(if $(filter oil,$(PAINT)),Warmth,$(PAINT)))
 .PHONY: still movie swatches test demo studio gallery
-mobicat-paint: mobicat-paint.cpp fibers.h materials.h solve.h gesture.h motor.h rack.h
+mobicat-paint: mobicat-paint.cpp fibers.h materials.h solve.h gesture.h motor.h rack.h toolkit.h pads.h
 	$(CXX) $(CXXFLAGS) $< -o $@
 still: mobicat-paint
 	./mobicat-paint $(SIZE) $(OUT).ppm still $(PAINT) < $(SCORE).paint
@@ -19,6 +19,7 @@ test: mobicat-paint
 	bash tests.sh
 	python3 test-gestures.py
 	python3 test-memory.py
+	python3 test-toolkit.py
 demo: mobicat-paint
 	bash film.sh
 gallery: mobicat-paint

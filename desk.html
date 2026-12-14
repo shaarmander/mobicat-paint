@@ -17,11 +17,19 @@ details{margin:12px 0 18px}summary{cursor:pointer;color:var(--accent);padding:8p
 <label>Arm response
 <select id="arm"><option value="off">Direct path</option><option value="normal">Normal</option><option value="firm">Firm</option><option value="loose">Loose</option></select></label>
 <label><input type="checkbox" id="keep"> Keep paint between strokes</label>
-<div id="rack" hidden><p>Each width has its own brush. First use loads the brush. Dip again to add the selected mix.</p>
+<div id="rack" hidden>
+<label>Tool head <select id="head">
+<option value="round">Pointed round</option><option>flat</option><option>bright</option><option>filbert</option>
+<option>fan</option><option>rigger</option><option>mop</option><option>dagger</option>
+<option>deerfoot</option><option>comb</option><option>knife</option><option>sponge</option>
+<option>rag</option><option value="">Legacy brush</option></select></label>
+<div id="hairSettings"><label>Hair <select id="hair"><option>nylon</option><option>hog</option><option>sable</option><option>squirrel</option><option>goat</option><option>mixed</option></select></label>
+<label>Wear <select id="wear"><option value="0">New</option><option value="0.4">Used</option><option value="0.8">Worn</option></select></label></div>
+<p>Each head, material, wear and width has its own paint. New rags start clean. Dip again to add the selected mix.</p>
 <div class="row"><button id="dip">Dip</button><button id="wipe">Wipe 80%</button><button id="rinse">Rinse</button></div>
 <p id="toolInfo"></p></div></div>
 <div id="sliders"></div><details><summary>Paint and bristle behavior</summary><div id="physics"></div></details><div class="row"><button id="dry">Dry the paint</button></div>
-<p>Choose a preset, then open Paint and bristle behavior to tune it. Drag to paint. The full brush simulation runs on release. Swatches set the left pigment. Use the clean blender to move wet paint.</p></aside></main>
+<p>Enable Keep paint between strokes to choose a physical head. Presets adjust the stroke controls. Drag to paint. The full brush simulation runs on release. Swatches set the left pigment. Use the clean blender to move wet paint.</p></aside></main>
 <script>
 const $=s=>document.getElementById(s),cv=$('board'),ctx=cv.getContext('2d'),W=cv.width;
 const settings=[['Width',1,170,1],['Paint load',0,3,.05],['Pickup',0,2,.05],['Flex',0,1.5,.05],['Roll',-90,90,1],['Tilt',0,1,.05],['Displacement',0,1,.05],['Pressure',.1,1.8,.05],['Flow',0,1,.01],['Yield threshold',0,1,.01],['Bristle cohesion',0,1,.01],['Lift softness',0,1,.01]];
@@ -87,13 +95,17 @@ function pigmentHex(){
  return preview.match(/\d+/g).map(n=>Number(n).toString(16).padStart(2,'0')).join('')
 }
 function rackState(){
- const width=Number(inputs[0].value),tool='tool pen'+width+' '+width;
+ const width=Number(inputs[0].value),shape=$('head').value;
+ const pad={knife:'steel',sponge:'foam',rag:'cotton'}[shape];
+ $('hairSettings').hidden=!!pad||!shape;
+ const spec=shape?' '+shape+' '+(pad||$('hair').value+' '+$('wear').value):'';
+ const tool='tool pen'+width+spec.replaceAll(' ','_')+' '+width+spec;
  const used=new Set(recipe().match(/^tool pen.*$/gm)||[]);
  const known=used.has(tool),full=!known&&used.size>=32;
  $('motionControls').hidden=!$('timed').checked;
  $('rack').hidden=!$('keep').checked;
  $('toolInfo').textContent=full?'Rack full. Select an existing width or start a new board.':
-    'Width '+width+(known?' · Using retained paint':' · Fresh brush')+' · '+used.size+'/32';
+    'Width '+width+(known?' · Using retained paint':' · New tool')+' · '+used.size+'/32';
  return {tool,known,full}
 }
 function service(op){
@@ -105,7 +117,7 @@ const dip=()=>'dip '+pigmentHex()+' '+inputs[1].value;
 $('dip').onclick=()=>service(dip());
 $('wipe').onclick=()=>service('wipe .8');
 $('rinse').onclick=()=>service('rinse');
-$('keep').onchange=$('timed').onchange=rackState;
+$('head').onchange=$('hair').onchange=$('wear').onchange=$('keep').onchange=$('timed').onchange=rackState;
 const oldWidth=inputs[0].oninput;
 inputs[0].oninput=()=>{oldWidth();rackState()};
 function timedStroke(samples,event){
@@ -156,7 +168,7 @@ cv.onpointerup=e=>{if(!points||!cv.hasPointerCapture(e.pointerId))return;
  if(timed&&$('keep').checked){
     const {tool,full,known}=rackState();
     if(full){cv.onpointercancel();return}
-    prefix+=tool+'\n'+(known?'':dip()+'\n');suffix='\ntool off'
+    prefix+=tool+'\n'+(known||$('head').value==='rag'?'':dip()+'\n');suffix='\ntool off'
  }
  const s='water '+$('water').value+'\n'+brush+'\n'+prefix+mark+suffix;points=null;commit(s)
 };

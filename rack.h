@@ -1,12 +1,17 @@
 // Included in Studio. Keep wet inventory per segment and a dry residue counter.
 struct Tool {
     vector<Hair> bundle;
+    vector<PadCell> cells;
+    string shape,material;
+    float wear=0,reach=0;
+    bool pad() const{return !cells.empty();}
     float width=0,last=0,parked=0,heading=0;
     double residue=0;
     bool used=false;
     double wet() const{
         double total=0;
         for(const Hair &b:bundle)for(auto &f:b.paintAt)total+=f.h;
+        for(auto &cell:cells)total+=cell.film.h;
         return total;
     }
     void ageTo(float now){
@@ -20,6 +25,10 @@ struct Tool {
             }
             b.stock=0;
             for(auto &f:b.paintAt)b.stock+=f.h;
+        }
+        for(auto &cell:cells){
+            float dry=cell.film.h*fraction;
+            residue+=dry;cell.film.h-=dry;
         }
         last=now;
     }
@@ -59,17 +68,30 @@ void selectTool(stringstream &in){
     float d;
     if(!(in>>name))throw runtime_error("tool name diameter or tool off");
     if(name=="off" && (in>>ws).eof()){tool=nullptr;return;}
-    if(name=="off"||!(in>>d)||in>>tail||!(d>=1&&d<=500)||name.size()>40)
+    string shape,material;
+    float wear=0;
+    if(name=="off"||!(in>>d)||!(d>=1&&d<=500)||name.size()>40)
         throw runtime_error("invalid named brush");
+    if(in>>shape){
+        if(!(in>>material)||(!(in>>ws).eof()&&(!(in>>wear)||!(wear>=0&&wear<=1)||in>>tail)))
+            throw runtime_error("tool name width shape material [wear]");
+    }
     if(!rack.count(name)&&rack.size()>=32)throw runtime_error("brush rack full");
     auto &t=rack[name];
-    if(!t.bundle.empty()){
-        if(t.width!=d || (forced && forced!=int(t.bundle.size())))
-            throw runtime_error("use another name for a different brush size or fiber count");
+    if(t.width){
+        if(t.width!=d || t.shape!=shape || t.material!=material || t.wear!=wear || (!t.pad() && forced && forced!=int(t.bundle.size())))
+            throw runtime_error("use another name for a different tool specification");
     }else{
         t.last=clock;t.width=d;
         float span=max(1.f,d*scale);
         int count=forced?forced:clamp(int(2.28f*span)+4,12,2400);
+        t.shape=shape;t.material=material;t.wear=wear;
+        if(shape=="knife"||shape=="sponge"||shape=="rag"){
+            makePad(t,span);tool=&t;return;
+        }
+        if(!shape.empty()){
+            buildBrush(t,span);tool=&t;return;
+        }
         t.bundle.resize(count);
         for(int i=0;i<count;i++){
             Hair &b=t.bundle[i];
@@ -93,6 +115,7 @@ void service(string cmd,stringstream &in){
     if(cmd=="dip"&&!(in>>col))throw runtime_error("dip RRGGBB amount");
     if((cmd!="rinse"&&!(in>>f))||in>>tail||!(f>=0&&f<=(cmd=="dip"?3.f:1.f)))
         throw runtime_error("invalid brush service parameter");
+    if(t.pad()){servicePad(t,cmd,col,f);return;}
     V k{};
     if(cmd=="dip")k=pigment(rgb(col));
     if(cmd=="rinse"){removed+=t.residue;t.residue=0;}
@@ -120,5 +143,46 @@ void service(string cmd,stringstream &in){
         }
         b.stock=0;
         for(auto &cell:b.paintAt)b.stock+=cell.h;
+    }
+}
+
+void buildBrush(Tool &t,float span){
+    Head head=headSpec(t.shape);
+    int count=forced?forced:clamp(int(2.28f*span*head.density)+4,16,3200);
+    t.reach=max(5.f,span*head.length+2*scale);
+    t.bundle.resize(count);
+    for(int i=0;i<count;i++){
+        Hair &b=t.bundle[i];
+        auto mat=fiberType(t.material=="mixed"?(noise()<0?"hog":"sable"):t.material);
+        float u=2*(i+.5f+.42f*noise())/count-1,v=noise();
+        if(!head.square){
+            // Equal-area disk samples, denser toward the belly in projection.
+            float a=i*2.39996323f+.16f*noise(),r=sqrtf(.5f+.5f*u);
+            u=r*cosf(a);v=r*sinf(a);
+        }
+        if(t.shape=="comb")u=roundf(4*u)*.23f+.031f*noise();
+        if(t.shape=="fan")u+=(roundf(u*8)/8-u)*(.42f+t.wear*.44f);
+        float radial=min(1.f,u*u+v*v);
+        float cut=head.square?u*u:radial;
+        if(t.shape=="filbert")cut=1-sqrtf(1-radial);
+        if(t.shape=="dagger"||t.shape=="deerfoot")cut=(1-u)*.5f;
+        float shortening=head.crown*cut+.005f*noise()+t.wear*.092f*abs(noise());
+        b.u=u*(t.shape=="fan"?.37f:1);b.v=v*head.depth;
+        float across=-head.convergence*span*.5f*u;
+        float fore=-max(0.f,head.convergence)*span*.5f*b.v;
+        float height=t.reach*(1-shortening);
+        b.rest=sqrtf(height*height+across*across+fore*fore)/N;
+        b.slant=across/height;b.rake=fore/height;
+        float gauge=mat.gauge*(1+.12f*noise());
+        b.stiff=mat.modulus*gauge*gauge*gauge*gauge;
+        for(int j=1;j<N;j++){
+            float d=1-(1-mat.tip)*j/N;
+            b.bend[j]=max(.012f,d*d*d*d);
+        }
+        b.curve=(mat.curl+.07f*t.wear)*noise();
+        b.split=(noise()+1)*.5f<mat.flags+.23f*t.wear?(.4f+.18f*noise())*gauge:0;
+        b.grip=mat.release*(1+.17f*noise());b.wick=mat.wick;
+        b.initial=scale*(130+span/scale*.57f)*2.28f*span/count*mat.hold*(1+.15f*noise());
+        b.stock=0;
     }
 }
