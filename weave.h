@@ -9,7 +9,8 @@ struct Weave {
     vector<int> pressed;
     float gesso[1000]={};
     Box dirty;
-    bool ready=false;
+    bool ready=false,physical=false;
+    float ceiling=1;
     static int index(int x,int y){return clamp(y,0,n-1)*n+clamp(x,0,n-1);}
     float primer(float x)const{return gesso[clamp(int(x),0,999)];}
     void prepare(){
@@ -35,7 +36,8 @@ struct Weave {
     }
     void update(int i){
         auto &v=nodes[i];
-        z[i]=v.base+.14f*v.film/(1+.17f*v.film)-v.dent;
+        z[i]=v.base+(physical?units::height*v.film:.14f*v.film/(1+.17f*v.film))-v.dent;
+        if(physical)ceiling=max(ceiling,z[i]+.01f);
         dirty.add(i%n,i/n);
     }
     void compress(V p,float load){

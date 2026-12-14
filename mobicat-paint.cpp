@@ -1,4 +1,5 @@
 // Mobicat Paint Engine - a thin, mobile surface layer over a dry painting.
+#include <array>
 // Coordinates use a 1000-unit board. Film thickness and time use studio units.
 #include <algorithm>
 #include <cmath>
@@ -38,9 +39,18 @@ V rgb(string s){
     int n=stoi(s,nullptr,16);
     return {float(n>>16),float((n>>8)&255),float(n&255)};
 }
+#ifdef CANVAS_3B
+#include "oil-units.h"
+#endif
 struct Film {
     V k; float h=0;
+#ifdef CANVAS_3B
+    Binder state;
+    void receive(V color,float amount,Binder source={}){
+        if(amount>0)state.blend(source,amount/(h+amount));
+#else
     void receive(V color,float amount){
+#endif
         if(amount<=0)return;
         h+=amount;
         k=mix(k,color,amount/h);
@@ -67,7 +77,11 @@ struct Box{
 };
 #ifdef CANVAS_3B
 #include "cloth.h"
+
+#include "fiber-contact.h"
+#include "elastic.h"
 #include "pigment-grid.h"
+#include "filaments.h"
 #endif
 struct Studio {
 #ifdef CANVAS_3B
@@ -359,7 +373,8 @@ struct Studio {
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
 #ifdef CANVAS_3B
-        mass=detail.inventory();pushed=detail.flow;
+        mass=detail.inventory()+bridges.volume();pushed=detail.flow;
+        if(detail.sub)oilReport();
 #endif
         double stored=0;
         for(auto &it:rack)stored+=it.second.wet()+it.second.residue;
@@ -411,6 +426,28 @@ int main(int argc,char**argv){
                 continue;
             }
 #ifdef CANVAS_3B
+            if(cmd=="oil_solver"){
+                int hz;string extra;
+                if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
+                   (hz!=1000&&hz!=2000&&hz!=4000))
+                    throw runtime_error("oil_solver 1000|2000|4000 before ground preparation");
+                a.detail.sub=hz/1000;
+                a.detail.mesh.physical=true;
+                continue;
+            }
+            if(cmd=="lift_mm"){
+                string extra;
+                if(!a.detail.sub||!(ss>>a.liftMM)||ss>>extra||a.liftMM<0||a.liftMM>30)
+                    throw runtime_error("lift_mm 0..30");
+                continue;
+            }
+            if(cmd=="recipe"){
+                string extra;Binder b;
+                if(!a.detail.sub||!(ss>>b.body>>b.solid>>b.structure)||ss>>extra||
+                   min({b.body,b.solid,b.structure})<0||max({b.body,b.solid,b.structure})>1)
+                    throw runtime_error("recipe body pigment_fraction structure (0..1)");
+                a.detail.recipe=b;continue;
+            }
             if(cmd=="prime"||cmd=="coat"){
                 if(started)throw runtime_error("prepare canvas before painting");
                 a.detail.prepare(cmd,ss,a.input);continue;

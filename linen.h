@@ -10,6 +10,9 @@ static constexpr int side=4000;
 vector<float> altitude=vector<float>(side*side);
 vector<float> top=vector<float>(side*side);
 float gesso[1000],stats[8];
+bool oil=false;
+struct Filament {V a,b,color;float r;};
+vector<Filament> threads;
 float low=0,high=surfaceCeiling;
 template<class Read>
 void readCloth(Read &read){
@@ -35,6 +38,13 @@ void readCloth(Read &read){
     }
     low=*min_element(fabric.z,fabric.z+Cloth::count)-.16f;
     high=*max_element(fabric.z,fabric.z+Cloth::count)+1.f;
+    if(oil){
+        float values[12];read(values,sizeof(values));high+=values[0]-1;
+        int count;read(&count,4);
+        if(count<0||count>4096*8)throw runtime_error("bad bridges");
+        threads.resize(count);
+        if(count)read(threads.data(),count*sizeof(Filament));
+    }
     if(!isfinite(low)||!isfinite(high)||low< -100||high>100)throw runtime_error("fabric excursion");
     // Only refresh this grid for displayed frames.
     cloth=fabric;
@@ -80,6 +90,7 @@ V linen(float x,float y,V half)const{
     V color=base*(1-coverage)+pigment;
     float wet=mix(mix(float(p.wet),float(q.wet),fx),mix(float(r.wet),float(s.wet),fx),fy)/255;
     float light=(.98f-.59f*nx-.37f*ny)/sqrtf(1+nx*nx+ny*ny);
+    if(oil)light=max(.39f,light);
     float shadowing=shadow[(int(y*.5f)+50)*S+int(x*.5f)+50];
     float spec=sat((nx*half.x+ny*half.y+half.z)/sqrtf(1+nx*nx+ny*ny));
     spec*=spec;spec*=spec;spec*=spec;spec*=spec;spec*=spec;

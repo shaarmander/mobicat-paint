@@ -49,7 +49,7 @@ test-spatial: mobicat-paint view3d
 canvas: canvas-paint canvas-view
 canvas-paint: mobicat-paint.cpp $(wildcard *.h)
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B $< -o $@
-canvas-view: view3d.cpp surface.h cloth.h linen.h
+canvas-view: view3d.cpp surface.h cloth.h linen.h liquid-light.h
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B -fopenmp $< -o $@
 test-canvas: canvas
 	python3 test-canvas.py
@@ -59,3 +59,11 @@ test-material: canvas
 	@set -eu; bin=$$(mktemp ./material.XXXXXX); trap 'rm -f "$$bin"' EXIT; \
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B test-material.cpp -o "$$bin"; "$$bin"
 	python3 test-material.py
+
+.PHONY: test-oil test-convergence
+test-oil: canvas
+	@set -eu; bin=$$(mktemp ./oil.XXXXXX); trap 'rm -f "$$bin"' EXIT; \
+	$(CXX) $(CXXFLAGS) -DCANVAS_3B test-oil.cpp -o "$$bin"; "$$bin" $(PROBE)
+	python3 test-oil.py
+test-convergence: canvas
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; python3 oil-study.py "$$out"

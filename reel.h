@@ -25,7 +25,7 @@ void airborne(int elapsedMs,int n){
         float dz=tangent.z*b.rest*N/tangent.norm();
         // Both z and radius are linear in the material coordinate in flight.
 #ifdef CANVAS_3B
-        rootZ=max(rootZ,(1.01f+cloth.ceiling)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
+        rootZ=max(rootZ,(detail.mesh.ceiling+.01f+cloth.ceiling)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
 #else
         rootZ=max(rootZ,(surfaceCeiling+.01f)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
 #endif
@@ -85,7 +85,14 @@ bool spatial=false;
 void emitPatch(Box area){
 #ifdef CANVAS_3B
     fwrite(cloth.z,sizeof(float),Cloth::count,stdout);
-    detail.emit(taken,spent);return;
+    detail.emit(taken,spent);
+    if(detail.sub){
+        float extra[]={detail.mesh.ceiling,float(bridges.formed),float(bridges.torn),
+            float(bundleContact.pairs),float(bundleContact.sweeps),float(bundleContact.clumps),
+            maxTwist,maxBend,detail.minStructure,float(multi),float(detail.impulse),float(detail.tangentImpulse)};
+        fwrite(extra,4,12,stdout);bridges.emit();
+    }
+    return;
 #endif
     int l=max(0,area.l),t=max(0,area.u);
     int dx=max(0,min(w-1,area.r)-l+1),dy=max(0,min(w-1,area.d)-t+1);

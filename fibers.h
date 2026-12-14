@@ -13,6 +13,11 @@ struct Hair {
     float angle=0,omega=0;
     V heading,traction,spring;
     float mode[N]={};
+    // Local rotations, rates and a friction spring at each link.
+    V turn[N+1],angular[N+1],friction[N+1];
+    float preload[N+1]={};
+    int nearLink=0;
+    float nearLoad=0;
 #endif
     float baseRadius=.5f,tipRatio=.60f;
     float radius(int j,float scale)const{

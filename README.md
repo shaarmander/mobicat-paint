@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This branch adds an opt-in CPU solver and 3D replay.
+
 [3B · Brush, oil and stretched linen](CANVAS.md) · Follow a single 3D stroke across five surfaces, inspect its forces, or compare three support tensions.
 
 [3D replay](SPATIAL.md) · Orbit the canvas in a browser or render a film with close-ups of brush contact.

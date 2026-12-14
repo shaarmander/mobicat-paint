@@ -2,6 +2,7 @@
 // the same volume and pigment in both directions. No flux at the frame.
 // Brush impulse is local at 1 kHz. Slower gravity/leveling runs at 25 Hz.
 void face(int x,int y,int dx,int dy,const Cloth &cloth,const Medium &m,bool passive){
+    if(sub)return oilFace(x,y,dx,dy,cloth,m,passive);
     int X=x+dx,Y=y+dy,d=density;
     if(min({x,y,X,Y})<0||max({x,y,X,Y})>=1000*d)return;
     OilCell *a=find(x,y),*b=find(X,Y);
@@ -48,6 +49,12 @@ void transport(const Cloth &cloth,const Medium &m){
     for(int j=u;j<=b;j++)for(int i=l;i<=r;i++){
         int x=ms&1?i:l+r-i,y=ms&2?j:u+b-j;
         if(auto p=find(x,y);p&&p->pressure){
+            if(sub&&p->film.h>0){
+                float stress=units::pascal*.09f*sqrtf(p->tx*p->tx+p->ty*p->ty);
+                auto &binder=p->film.state;
+                binder.shear(min(9000.f,binder.rate(stress)),dt);
+                minStructure=min(minStructure,binder.structure);
+            }
             face(x,y,1,0,cloth,m,false);face(x,y,0,1,cloth,m,false);
             auto left=find(x-1,y),above=find(x,y-1);
             if(!left||!left->pressure)face(x-1,y,1,0,cloth,m,false);
@@ -75,6 +82,6 @@ void step(const Cloth &cloth,const Medium &m){
             if(y==t&&!find(x,y-1))face(x,y-1,0,1,cloth,m,true);
         }
         // Refresh optical wetness even if no paint is in motion.
-        if(ms%1000==0)write(l,t);
+        if(ms%1000==0&&!lookup[id]->dirty){changed.push_back(id);lookup[id]->dirty=true;}
     }
 }

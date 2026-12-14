@@ -19,7 +19,7 @@ Hit obstruction(V a,V b,float ra,float rb)const{
     if(min(a.z-ra,b.z-rb)>surfaceCeiling*scale)return result;
 #endif
 #ifdef CANVAS_3B
-    if(min(a.z-ra,b.z-rb)>1.f+cloth.ceiling)return result;
+    if(min(a.z-ra,b.z-rb)>detail.mesh.ceiling+cloth.ceiling)return result;
     breakpoints(a*4,b*4,[&](float t){
 #else
     breakpoints(a,b,[&](float t){

@@ -103,6 +103,7 @@ struct Scene{
     }
 #ifdef CANVAS_3B
     #include "linen.h"
+    #include "liquid-light.h"
 #endif
     void ingest(FILE*in){
         auto read=[&](void *p,size_t bytes){
@@ -364,6 +365,9 @@ struct Scene{
                 V pt=cam.project(b.pt[j]);
                 float t=float(j)/links;
                 float k=soft((t-.24f-.12f*seed)*1.8f)*(.69f+.31f*wet);
+#ifdef CANVAS_3B
+                if(oil)k*=wet;
+#endif
                 V color=mix(body*(.67f+.49f*sinf(t*3.14f)),tip,k);
                 if(j){
                     float ra=mix(b.rootRadius,b.tipRadius,t-1.f/links);
@@ -373,6 +377,9 @@ struct Scene{
                 lastPt=pt;lastColor=color;
             }
         }
+#ifdef CANVAS_3B
+        for(auto &f:threads)liquid(f);
+#endif
         // Elliptical clamp fitted to real strand roots. Blend its horizontal
         // section into the tilted shaft without detaching the ferrule.
         V side=(fore*axis.z+V{0,0,1}*sqrtf(max(0.f,1-axis.z*axis.z))).unit();
@@ -426,7 +433,11 @@ int main(int argc,char **argv){
         FILE*in=fopen(argv[1],"rb");
         ifstream path(argv[2]);
         unsigned header[3];
-        if(!in||!path||fread(header,4,3,in)!=3||header[0]!=magic||header[1]<128||header[1]>2048)
+        if(!in||!path||fread(header,4,3,in)!=3||(header[0]!=magic
+#ifdef CANVAS_3B
+            &&header[0]!=0x3543504d
+#endif
+            )||header[1]<128||header[1]>2048)
             throw runtime_error("invalid scene or camera path");
 #ifdef CANVAS_3B
         if(header[1]!=1000)throw runtime_error("invalid board size");
@@ -435,11 +446,17 @@ int main(int argc,char **argv){
         if(w<128||w>4096)throw runtime_error("bad image size");
         Scene s(w,header[1]);
 #ifdef CANVAS_3B
+        s.oil=header[0]==0x3543504d;
         if(argc==5)s.cut=stof(argv[4]);
 #endif
         int current=-1,k;float x,y,z,az,angle,span;
+#ifdef CANVAS_3B
+        float minimumSpan=s.oil?5:35;
+#else
+        float minimumSpan=35;
+#endif
         while(path>>k>>x>>y>>z>>az>>angle>>span){
-            if(k<0||k<current||span<35||angle>78||angle<0)throw runtime_error("bad camera key");
+            if(k<0||k<current||span<minimumSpan||angle>78||angle<0)throw runtime_error("bad camera key");
             while(current<k){s.ingest(in);current++;}
             s.cam.place(x,y,z,az,angle,span,w);
 #ifdef CANVAS_3B

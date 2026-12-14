@@ -16,8 +16,8 @@ struct SurfaceState {
     float primer=0,slope=0,wet=0,dry=0,body=0,cure=0;
     // Elastic tangential displacement with a static limit, kinetic slip,
     // mixed lubrication and binder tack. Return traction on the hair.
-    V react(V slip,V &spring,float load,const Medium &m)const{
-        float speed=slip.length();
+    V react(V slip,V &spring,float load,const Medium &m,float dt=.001f)const{
+        float speed=slip.length()*.001f/dt;
         float cover=sat(dry*1.8f);
         float solid=(.68f-.32f*primer)*(1-cover)+.46f*cover+.41f*slope;
         float oil=wet/(wet+.135f),tack=4*cure*(1-cure);

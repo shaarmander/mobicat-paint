@@ -1,6 +1,7 @@
     #include "contact.h"
 #ifdef CANVAS_3B
     #include "rod.h"
+    #include "oil-brush.h"
 #endif
     void simulate(const vector<V>& path,float width,float length,Settings s,V color,float alpha){
         const bool timed=gesture.ms>0;
@@ -89,6 +90,9 @@
                 // XY describes the unbent tip. Pressure commands ferrule depth.
                 float depth=key.push*1.25f-.14f;
                 handle=V{key.x*scale,key.y*scale,-depth*maxPush}-axis*L;
+#ifdef CANVAS_3B
+                handle.z+=liftMM/units::mm*Arm::ease(sat(1-key.push/.14f));
+#endif
                 ds=k?(handle-lastHandle).norm():0;
             }else{
                 float travel=k*ds;
@@ -140,7 +144,8 @@
             if(!pad)for(int q=0;q<count;q++)for(int j=1;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
             int active=0;
 #ifdef CANVAS_3B
-            active=rods(hairs,handle,direction,normal,axis,cr,sr,span,s,alpha,delta,k,memory);
+            if(detail.sub)active=oilRods(hairs,handle,axis,normal*cr+direction*sr,direction*cr-normal*sr,span,s,alpha,k,memory);
+            else active=rods(hairs,handle,direction,normal,axis,cr,sr,span,s,alpha,delta,k,memory);
 #else
             if(pad){
                 if(k>0)active=touchPad(*tool,key,direction,normal,cr,sr,span,delta,alpha);

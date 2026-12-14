@@ -1,4 +1,4 @@
-"""Capture a 3B oil study, read its frames or render a camera path."""
+"""Capture a 3B or advanced oil study, read its frames or render a camera path."""
 import argparse
 import os
 from pathlib import Path
@@ -19,7 +19,8 @@ def capture(score, dest, support='tight', density=16):
         raise ValueError('Expected one or more timed gestures')
     with open(dest, 'xb') as f:
         try:
-            f.write(struct.pack('<4sII', b'MPC4', 1000, count))
+            oil = any(line.split()[:1] == ['oil_solver'] for line in score.splitlines())
+            f.write(struct.pack('<4sII', b'MPC5' if oil else b'MPC4', 1000, count))
             f.flush()
             subprocess.run([ROOT/'canvas-paint','1000',os.devnull,'spatial','oil'],
                            input=(f'support {support} {density}\n'+score).encode(),
@@ -32,21 +33,21 @@ def capture(score, dest, support='tight', density=16):
 def from_project(project, dest, support='tight', density=16):
     from artist import compile_actions
     if project.medium != 'oil':
-        raise ValueError('3B takes oil projects')
+        raise ValueError('Canvas capture takes oil projects')
     lines, _, _ = compile_actions(project.actions,{},None)
     capture('\n'.join([f'motor {project.grip}',*lines]),dest,support,density)
 
 
-def frames(path, telemetry=False):
-    """Pose, 25 positions per strand plus tip data, z mesh, contact mesh (4× for MPC4).
+def frames(path, telemetry=False, filaments=False):
+    """Pose, 25 positions per strand plus tip data, z mesh, contact mesh (4× for MPC4/5).
 
     Relief is updated in place. Copy it before advancing if retaining frames.
     """
     with open(path,'rb') as f:
         magic,n,count=struct.unpack('<4sII',f.read(12))
-        if magic not in (b'MPC3',b'MPC4') or n!=1000 or count<1:
-            raise ValueError('Expected a 3B scene')
-        modern=magic==b"MPC4"
+        if magic not in (b'MPC3',b'MPC4',b'MPC5') or n!=1000 or count<1:
+            raise ValueError('Expected a canvas scene')
+        modern=magic!=b"MPC3"
         if modern:n*=4
         relief=np.zeros((n,n),np.float32)
         while head:=f.read(60):
@@ -65,7 +66,13 @@ def frames(path, telemetry=False):
             elif w*b:
                 patch=np.frombuffer(f.read(w*b*8),'<f4').reshape(b,w,2)
                 relief[y:y+b,x:x+w]=patch[:,:,1]
-            yield (h,hair,z,relief,stats) if telemetry else (h,hair,z,relief)
+            strands=None
+            if magic==b'MPC5':
+                stats=np.concatenate([stats,np.frombuffer(f.read(48),'<f4')])
+                size=struct.unpack('<i',f.read(4))[0]
+                strands=np.frombuffer(f.read(40*size),'<f4').reshape(-1,10)
+            out=(h,hair,z,relief,stats) if telemetry else (h,hair,z,relief)
+            yield (*out,strands) if filaments else out
 
 
 def movie(scene,track,dest,width=720,cut=None):

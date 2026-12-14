@@ -5,7 +5,7 @@ constexpr int tileSide=32;
 struct OilCell {
     Film film,bound;
     float body=0,cure=0;
-    int last=0;
+    int last=0,relaxed=0;
     float pressure=0,tx=0,ty=0;
     float depth()const{return film.h+bound.h;}
     void age(int now){
@@ -13,22 +13,41 @@ struct OilCell {
         float f=-expm1f(-paint.drying*.001f*(now-last));
         last=now;
         cure+=(1-cure)*f;
+        film.state.cure=cure;
         float set=cure>.999f?film.h:f*film.h;
-        bound.receive(film.k,set);film.h-=set;
+        bound.receive(film.k,set,film.state);film.h-=set;
     }
-    void add(V k,float h,float thick,float age){
+    void add(V k,float h,float thick,float age,Binder oil={}){
+        oil.body=thick;oil.cure=age;
         if(h<=0)return;
-        film.receive(k,h);
+        film.receive(k,h,oil);
         body+=(thick-body)*(h/film.h);
         cure+=(age-cure)*(h/film.h);
     }
 };
 struct OilTile {
-    OilCell cells[1024];
+    // Start underpainting tiles at four samples per board unit. Split on
+    // first contact or yielding flux. Prolongation preserves column volume.
+    vector<OilCell> cells;
+    int skip=1;
+    int address(int k)const{return skip==1?k:((k/32)/skip)*(32/skip)+(k%32)/skip;}
+    OilCell &at(int k){return cells[address(k)];}
+    const OilCell &at(int k)const{return cells[address(k)];}
+    void split(){
+        if(skip==1)return;
+        vector<OilCell> fine(1024);
+        for(int k=0;k<1024;k++)fine[k]=at(k);
+        cells.swap(fine);skip=1;
+    }
     bool dirty=false;
 };
 struct PigmentGrid {
-    int density=16,ms=0;
+    int density=16,ms=0,sub=0,refined=0;
+    Binder recipe;
+    bool coating=false;
+    double impulse=0,tangentImpulse=0;
+    float minStructure=1,dt=.001f;
+    long long quadrature=0;
     Weave mesh;
     map<int,OilTile> tiles;
     vector<OilTile*> lookup=vector<OilTile*>(1024*1024);
@@ -38,7 +57,7 @@ struct PigmentGrid {
     double flow=0,drift=0;
     double inventory()const{
         double sum=0;
-        for(auto &t:tiles)for(auto &p:t.second.cells)sum+=p.depth();
+        for(auto &t:tiles)for(auto &p:t.second.cells)sum+=p.depth()*t.second.skip*t.second.skip;
         return sum/(density*density);
     }
     static int page(int x,int y){return (y>>5)*1024+(x>>5);}
@@ -46,14 +65,18 @@ struct PigmentGrid {
     OilCell* find(int x,int y){
         if(min(x,y)<0||max(x,y)>=1000*density)return nullptr;
         auto t=lookup[page(x,y)];
-        return t?&t->cells[offset(x,y)]:nullptr;
+        return t?&t->at(offset(x,y)):nullptr;
     }
     OilCell& write(int x,int y){
         int id=page(x,y);
         auto &t=lookup[id];
-        if(!t)t=&tiles[id];
+        if(!t){
+            t=&tiles[id];t->skip=coating?density/4:1;
+            t->cells.resize(1024/(t->skip*t->skip));
+        }
+        if(!coating&&t->skip!=1){t->split();refined++;}
         if(!t->dirty){changed.push_back(id);t->dirty=true;}
-        return t->cells[offset(x,y)];
+        return t->at(offset(x,y));
     }
     void relief(int x,int y,float dh){
         int d=density/4,i=(y/d)*Weave::n+x/d;
@@ -76,15 +99,17 @@ struct PigmentGrid {
             throw runtime_error("coat left top right bottom hex thickness body cure ridge");
         V k=pigment(rgb(rgb6));
         mesh.prepare();
-        int d=density;
+        coating=sub>0;
+        int d=coating?4:density,spacing=density/d;
         for(int y=t*d;y<b*d;y++)for(int x=l*d;x<r*d;x++){
-            auto &p=write(x,y);
+            auto &p=write(x*spacing,y*spacing);
             float u=(x+.5f)/d,v=(y+.5f)/d;
             float wave=1.53f*u+.39f*v+.49f*sinf(v*.36f)+.38f*cosf(u*.49f+v*.12f);
             float h=thickness*(1+ridge*(.73f*cosf(wave)+.27f*sinf(2.1f*wave+.13f*v)));
-            p.bound.receive(k,h*cure);p.add(k,h*(1-cure),body,cure);
-            relief(x,y,h);input+=double(h)/(d*d);
+            p.bound.receive(k,h*cure);p.add(k,h*(1-cure),body,cure,{body,cure,.23f+.4f*body,1});
+            relief(x*spacing,y*spacing,h*spacing*spacing);input+=double(h)/(d*d);
         }
+        coating=false;
     }
     SurfaceState sample(V p){
         SurfaceState s;
@@ -139,6 +164,7 @@ struct PigmentGrid {
         spent+=used;taken+=recovered.h;
     }
     vector<float> weights;
+    #include "oil-film.h"
     #include "flow.h"
     // Coarse still export averages the same tile colours as the spatial replay.
     V color(OilCell p,float &a,float &b)const{
@@ -156,7 +182,7 @@ struct PigmentGrid {
             for(int k=0;k<1024;k++){
                 int x=((id%1024)*32+k%32)/d,y=((id/1024)*32+k/32)/d;
                 if(x>=1000||y>=1000)continue;
-                auto &p=entry.second.cells[k];
+                auto &p=entry.second.at(k);
                 if(!p.depth())continue;
                 float a,b;V col=color(p,a,b);
                 V base=mix(V{223,186,133},V{253,246,222},mesh.gesso[x]);
@@ -177,8 +203,8 @@ struct PigmentGrid {
             fwrite(&id,4,1,stdout);
             unsigned char rgba[1024*5];
             int k=0;
-            for(auto &p:t.cells){
-                OilCell copy=p;copy.age(ms);
+            for(int j=0;j<1024;j++){
+                OilCell copy=t.at(j);copy.age(ms);
                 float a,b;
                 V premul=color(copy,a,b);
                 V col=premul/max(.000001f,a+b);

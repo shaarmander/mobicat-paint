@@ -22,6 +22,9 @@ struct Tool {
             for(auto &f:b.paintAt){
                 float dry=f.h*fraction;
                 residue+=dry; f.h-=dry;
+#ifdef CANVAS_3B
+                f.state.cure+=(1-f.state.cure)*fraction;
+#endif
             }
             b.stock=0;
             for(auto &f:b.paintAt)b.stock+=f.h;
@@ -123,9 +126,15 @@ void service(string cmd,stringstream &in){
     V k{};
     if(cmd=="dip")k=pigment(rgb(col));
     if(cmd=="rinse"){removed+=t.residue;t.residue=0;}
+    Film pool;
     if(cmd=="stir"){
-        Film pool;
-        for(auto &b:t.bundle)for(auto &cell:b.paintAt)pool.receive(cell.k,cell.h);
+        for(auto &b:t.bundle)for(auto &cell:b.paintAt){
+#ifdef CANVAS_3B
+            pool.receive(cell.k,cell.h,cell.state);
+#else
+            pool.receive(cell.k,cell.h);
+#endif
+        }
         k=pool.k;
     }
     for(auto &b:t.bundle){
@@ -137,12 +146,25 @@ void service(string cmd,stringstream &in){
                 Film &cell=b.paintAt[j];
                 float cap=j==N?6*scale:b.initial*.066f;
                 float fill=min(left,max(0.f,cap-cell.h));
+                #ifdef CANVAS_3B
+                cell.receive(k,fill,detail.recipe);
+#else
                 cell.receive(k,fill);
+#endif
                 left-=fill;
             }
+            #ifdef CANVAS_3B
+            b.paintAt[0].receive(k,left,detail.recipe);
+#else
             b.paintAt[0].receive(k,left);
+#endif
         }else for(Film &cell:b.paintAt){
-            if(cmd=="stir")cell.k=mix(cell.k,k,f);
+            if(cmd=="stir"){
+                cell.k=mix(cell.k,k,f);
+#ifdef CANVAS_3B
+                cell.state.blend(pool.state,f);
+#endif
+            }
             else {float out=f*cell.h;cell.h-=out;removed+=out;}
         }
         b.stock=0;
@@ -179,6 +201,9 @@ void buildBrush(Tool &t,float span){
         b.slant=across/height;b.rake=fore/height;
         float gauge=mat.gauge*(1+.12f*noise());
         b.baseRadius=.55f*gauge;b.tipRatio=mat.tip;
+#ifdef CANVAS_3B
+        if(detail.sub)b.baseRadius*=.74f;
+#endif
         b.stiff=mat.modulus*gauge*gauge*gauge*gauge;
         for(int j=1;j<N;j++){
             float d=1-(1-mat.tip)*j/N;
