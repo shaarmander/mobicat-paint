@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier 3 · Paint studies</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191c20;color:#f6eddf;font:14px system-ui,sans-serif;--accent:#edb572}header,main{max-width:1370px;margin:auto;padding:18px 4%;display:flex;align-items:center;gap:12px}header{border-bottom:1px solid #393a3d;flex-wrap:wrap}h1{font:italic 33px Georgia,serif;margin:0 auto 0 0;letter-spacing:-1px}button,select{font:inherit;cursor:pointer;background:#333539;border:1px solid #47484a;border-radius:6px;color:inherit;padding:9px 13px}button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:default}button.gold{color:#191c20;background:var(--accent);border-color:var(--accent)}main{align-items:flex-start;gap:4%;padding-top:30px;justify-content:center}section{width:min(100%,calc(100vh - 175px));min-width:0}aside{flex:0 0 282px}canvas{display:block;width:100%;touch-action:none;cursor:crosshair;box-shadow:0 9px 28px #0004}canvas.busy{pointer-events:none;cursor:progress}h2{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}hr{border:0;border-top:1px solid #393a3d;margin:24px 0}#chips,.row{display:flex;gap:6px;align-items:center}#chips{margin:12px 0}#chips button{width:28px;height:29px;border-radius:50%;padding:0;border:1px solid #ffffff23}#chips button:hover{border:2px solid white}input[type=color]{height:38px;width:52px;border:0;padding:0;background:transparent;cursor:pointer}input[type=range]{accent-color:var(--accent);cursor:pointer;width:100%;display:block;margin:6px 0 13px}output{float:right;font-variant-numeric:tabular-nums;color:#d1c0aa}#mixture{height:32px;flex:1;border-radius:3px}#status,p{color:#bdbab6;font-size:13px;line-height:1.45}footer{margin-top:14px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}#status{margin-right:auto}aside select{width:100%;margin-bottom:17px}aside button{flex:1}label{display:block} @media(max-width:740px){main{display:block}section{width:100%}aside{padding-top:24px}header{gap:5px}h1{width:100%}button,select{padding:8px}}
+details{margin:12px 0 18px}summary{cursor:pointer;color:var(--accent);padding:8px 0}details[open] #physics{margin-top:8px}@media(min-width:741px){section{position:sticky;top:10px}}
+</style>
+<header><h1>Atelier 3</h1><select id="paint" aria-label="Paint formulation"><option value="oil">Oil</option><option value="acrylic">Acrylic</option><option value="gouache">Gouache</option><option value="watercolor">Watercolor</option></select><button id="new">Blank canvas</button><button id="sample">Brush tests</button><button id="cat">Sleeping cat</button></header>
+<main><section><canvas width="900" height="900" id="board" aria-label="Painting surface"></canvas>
+<footer><span id="status" aria-live="polite"></span><button id="undo">Undo</button><button id="redo">Redo</button><button id="recipe">Save strokes</button><button id="save" class="gold">Save PNG</button></footer></section>
+<aside><h2 id="material">Oil</h2><p id="info"></p><label id="damp">Brush water <output id="dose"></output><input id="water" type="range" min="0" max="2" value="1" step=".05"></label><h2>Pigments</h2><div class="row"><input type=color id="left" value="#c84921" aria-label="Pigment A"><div id="mixture"></div><input type=color id="right" value="#ffe6ab" aria-label="Pigment B"></div>
+<div id="chips"></div><label>Mix <output id="fraction"></output><input id="blend" type=range min=0 max=100 value=20></label>
+<hr><h2>Brush</h2><select aria-label="Brush preset" id="preset"><option>Round</option><option>Dry bristle</option><option>Flat</option><option>Clean blender</option><option>Fine liner</option></select>
+<div id="sliders"></div><details><summary>Paint and bristle behavior</summary><div id="physics"></div></details><div class="row"><button id="dry">Dry the paint</button></div>
+<p>Choose a preset, then open Paint and bristle behavior to tune it. Drag to paint. The full brush simulation runs on release. Swatches set the left pigment. Use the clean blender to move wet paint.</p></aside></main>
+<script>
+const $=s=>document.getElementById(s),cv=$('board'),ctx=cv.getContext('2d'),W=cv.width;
+const settings=[['Width',1,170,1],['Paint load',0,3,.05],['Pickup',0,2,.05],['Flex',0,1.5,.05],['Roll',-90,90,1],['Tilt',0,1,.05],['Displacement',0,1,.05],['Pressure',.1,1.8,.05],['Flow',0,1,.01],['Yield threshold',0,1,.01],['Bristle cohesion',0,1,.01],['Lift softness',0,1,.01]];
+const presets=[[46,1.25,.44,.9,0,.25,.16,1],[80,.23,.12,1,20,.42,.12,1],[110,2,.25,.84,48,.2,.18,1],[70,0,1.9,1.1,10,.3,.19,1.2],[5,2,.08,.63,0,.12,.05,.8]];
+const media=[[.64,.12,.58,.78],[.18,.68,.18,.91],[.39,.35,.75,.46],[.97,.03,.82,1],[.35,.46,.47,.85]];
+const inputs=settings.map(([title,min,max,step],index)=>{
+ const lab=document.createElement('label');lab.textContent=title;const out=document.createElement('output'),i=document.createElement('input');
+ Object.assign(i,{type:'range',min,max,step});lab.append(out,i);$(index>=8?'physics':'sliders').append(lab);i.oninput=()=>out.textContent=i.value;return i
+});
+$('preset').onchange=()=>inputs.forEach((i,k)=>{i.value=k<8?presets[$('preset').selectedIndex][k]:media[$('preset').selectedIndex][k-8];i.oninput()});$('preset').onchange();
+let preview;
+function mix(){
+ const f=$('blend').value/100;$('fraction').value=Math.round(100*(1-f))+' / '+Math.round(f*100);
+ const ks=(s,i)=>{const r=(parseInt(s.slice(1+2*i,3+2*i),16)+35)/290;return (1-r)**2/(2*r)};
+ const rgb=[0,1,2].map(i=>{const k=ks($('left').value,i)*(1-f)+ks($('right').value,i)*f;return Math.round(290/(1+k+Math.sqrt(k*(k+2)))-35)});
+ preview='rgb('+rgb.join(',')+')';$('mixture').style.background=preview
+}
+for(const id of ['left','right','blend'])$(id).oninput=mix;
+for(const hex of ['2e233e','284b76','548794','79647a','993c37','dc6220','f8ad3e','ffda89','fff9db']){
+ const b=document.createElement('button');b.style.background='#'+hex;b.title='#'+hex;b.onclick=()=>{$('left').value='#'+hex;mix()};$('chips').append(b)
+}mix();
+let historyList=[],forward=[],busy=false,points=null,pixels;
+let type='oil',subject='sample';
+const info={oil:'Slow setting, with raised ridges. Try blending fresh layers.',acrylic:'Fast setting. Dry the canvas before adding a glaze.',gouache:'Opaque and matte. A damp brush lifts dry pigment.',watercolor:'Transparent washes on pale paper. Sleeping cat uses a separate painting that preserves the white highlights.'};
+function panel(){
+ $('paint').value=type;$('material').textContent=type[0].toUpperCase()+type.slice(1);
+ $('info').textContent=info[type]+' Changing paint replays the current strokes.';
+ $('damp').hidden=!['gouache','watercolor'].includes(type);
+}
+$('water').oninput=()=>$('dose').textContent=$('water').value;
+$('water').oninput();panel();
+const recipe=()=>'paint '+type+'\n'+historyList.join('');
+$('paint').onchange=async()=>{
+ if(busy){panel();return}
+ let old=type;type=$('paint').value;panel();
+ if(subject==='cat'&&historyList.length&&historyList[0].includes('#')&&((old==='watercolor')!==(type==='watercolor'))){
+    const url=type==='watercolor'?'/paper':'/cat';
+    historyList[0]=await (await fetch(url)).text();
+ }
+ forward=[];await draw()
+};
+async function draw(which){
+ if(busy)return;busy=true;$('paint').disabled=true;cv.classList.add('busy');$('status').textContent='Painting…';
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{
+ if(which){subject=which;const source=which==='new'?'':await (await fetch(which==='cat'&&type==='watercolor'?'/paper':'/'+which)).text();historyList=source?[source]:[];forward=[]}
+ const res=await fetch('/paint',{method:'POST',headers:{'X-Atelier':'1'},body:recipe()});
+ if(!res.ok)throw Error();const rgb=new Uint8Array(await res.arrayBuffer());
+ pixels=ctx.createImageData(W,W);const d=pixels.data;
+ for(let i=0,j=0;i<rgb.length;){d[j++]=rgb[i++];d[j++]=rgb[i++];d[j++]=rgb[i++];d[j++]=255}
+ ctx.putImageData(pixels,0,0);$('status').textContent=(recipe().match(/^(?:mix |[a-f\d]{6} )/gm)||[]).length+' strokes';
+ }catch{$('status').textContent='Render failed. Undo or check the local server.'}
+ finally{busy=false;$('paint').disabled=false;cv.classList.remove('busy');document.querySelectorAll('button').forEach(b=>b.disabled=false);$('undo').disabled=!historyList.length;$('redo').disabled=!forward.length}
+}
+function commit(s){historyList.push(s+'\n');forward=[];draw()}
+for(const id of ['new','cat','sample'])$(id).onclick=()=>{if(historyList.length>(subject==='new'?0:1)&&!confirm('Replace current painting? Save your work first.'))return;draw(id)};
+$('undo').onclick=()=>{forward.push(historyList.pop());draw()};$('redo').onclick=()=>{historyList.push(forward.pop());draw()};$('dry').onclick=()=>commit('rest 400');
+const download=(name,url)=>{const a=document.createElement('a');a.download=name;a.href=url;a.click()};
+$('save').onclick=()=>download('Study.png',cv.toDataURL());$('recipe').onclick=()=>{const url=URL.createObjectURL(new Blob([recipe()]));download('Study.paint',url);setTimeout(()=>URL.revokeObjectURL(url),5000)};
+function point(e){
+ const r=cv.getBoundingClientRect(),pos=x=>Math.round(Math.max(-200,Math.min(1200,x*1000/r.width))*10)/10;
+ return [pos(e.clientX-r.left),pos(e.clientY-r.top),+(inputs[0].value*(e.pointerType==='pen'?Math.max(.08,e.pressure):1)).toFixed(2)]
+}
+cv.onpointerdown=e=>{if(busy||points||e.button!==0)return;cv.setPointerCapture(e.pointerId);points=[point(e)]};
+cv.onpointermove=e=>{if(!points||!cv.hasPointerCapture(e.pointerId)||points.length>=1800)return;
+ const a=points.at(-1),b=point(e);if(Math.hypot(b[0]-a[0],b[1]-a[1])<2)return;points.push(b);
+ ctx.strokeStyle=inputs[1].value==0?'#ffffff77':preview;ctx.lineWidth=b[2]*W/1000;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a[0]*.9,a[1]*.9);ctx.lineTo(b[0]*.9,b[1]*.9);ctx.stroke()
+};
+cv.onpointercancel=()=>{points=null;if(pixels)ctx.putImageData(pixels,0,0)};
+cv.onpointerup=e=>{if(!points||!cv.hasPointerCapture(e.pointerId))return;
+ if(points.length===1){let [x,y,z]=points[0];points=[[x-z*.45,y,z*.35],[x,y,z],[x+z*.45,y,z*.35]]}
+ const brush='medium '+inputs.slice(8).map(i=>i.value).join(' ')+'\nbrush '+inputs.slice(1,8).map(i=>i.value).join(' ');
+ const c='mix '+$('left').value.slice(1)+' '+$('right').value.slice(1)+' '+$('blend').value/100;
+ const s='water '+$('water').value+'\n'+brush+'\n'+c+' 100 '+points.flat().join(' ');points=null;commit(s)
+};
+draw('sample');
+</script></html>

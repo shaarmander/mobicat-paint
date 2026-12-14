@@ -1,0 +1,221 @@
+    float surfaceAt(V p,float width) const {
+        int x=int(p.x+.5f),y=int(p.y+.5f);
+        if(x<0||x>=w||y<0||y>=w)return 0;
+        auto &pixel=board[y*w+x];
+        return min(width*.034f,.052f*scale*pixel.top())+min(.03f*scale,width*.006f)*pixel.tooth;
+    }
+    void simulate(const vector<V>& path,float width,float length,Settings s,V color,float alpha){
+        float span=max(width,1.f);
+        int count=forced?forced:clamp(int(2.28f*span)+4,12,2400);
+        maxFibers=max(maxFibers,count);
+        vector<Hair> hairs(count);
+        Grid grid(count);
+        float L=max(6.f,.75f*span+3.5f);
+        float maxPush=.123f*L;
+        float phi=s.roll*.017453293f,cr=cosf(phi),sr=sinf(phi);
+        float incline=.30f+.46f*s.tilt;
+        float lean=sinf(incline),vertical=cosf(incline);
+        float charge=s.load*scale*(130+span/scale*.57f)*alpha*2.28f*span/count;
+        for(int q=0;q<count;q++){
+            Hair &b=hairs[q];
+            b.u=2*(q+.5f+.36f*noise())/count-1;
+            b.v=noise()*sqrtf(1-b.u*b.u);
+            float crown=.79f*b.u*b.u+.13f*b.v*b.v;
+            b.rest=(L-maxPush*(crown+.047f*noise()))/N;
+            b.stiff=1+.28f*noise();
+            b.grip=(1+.21f*noise())*(noise()>.91f?.5f:1);
+            float v=6*noise()+4*sinf(q*.27f);
+            V k=pigment(color+V{v,.85f*v,.71f*v});
+            float initial=b.initial=b.stock=charge*(1+.25f*noise());
+            input+=initial;
+            for(int j=N;j>0;j--){
+                float cap=j==N?6*scale:initial*.045f;
+                float h=min(cap,initial);
+                b.paintAt[j].receive(k,h);
+                initial-=h;
+            }
+            b.paintAt[0].receive(k,initial);
+        }
+        float duration=tempo*(1.14f+min(6.f,length/scale/84))*(1+.13f*noise());
+        // Resample the motion. The score supplies intended width. Convert that
+        // to ferrule travel via the parabolic cut of the brush.
+        vector<float> arc(path.size());
+        for(size_t k=1;k<path.size();k++)arc[k]=arc[k-1]+(path[k]-path[k-1]).length();
+        int ticks=max(12,int(length/min(2.45f,.85f+.019f*span))+1);
+        if(!poses.empty())ticks=40*(poses.size()-1);
+        float ds=length/ticks;
+        V direction=path[1]-path[0];direction.z=0;
+        direction=direction/max(.0001f,direction.length());
+        int at=1;
+        float smooth=.5f;
+        V lastHandle;
+        for(int k=0;k<=ticks;k++){
+            float travel=k*ds;
+            while(at+1<int(path.size())&&arc[at]<travel)at++;
+            V p=mix(path[at-1],path[at],sat((travel-arc[at-1])/max(.00001f,arc[at]-arc[at-1])));
+            V tangent=path[min(at+3,int(path.size()-1))]-path[max(0,at-3)];
+            tangent.z=0;tangent=tangent/max(.0001f,tangent.length());
+            direction=mix(direction,tangent,1/(1+.051f*span*s.flex/ds));
+            if(direction.length()<.0001f)direction={1,0,0};
+            direction=direction/direction.length();
+            V normal={-direction.y,direction.x,0};
+            float fade=sat(min(travel,length-travel)/max(.01f,medium.lift*min(length*.22f,.22f*span)));
+            float ratio=sat(p.z/span);
+            float plunge=clamp((.068f+.932f*ratio*ratio)*s.pressure,0.f,1.36f);
+            float target=-.065f+(plunge+.065f)*fade;
+            smooth=k?smooth+.63f*(target-smooth):target;
+            V axis=direction*(-lean)+V{0,0,-vertical};
+            V handle=V{p.x,p.y,0}-axis*L+V{0,0,-maxPush*smooth};
+            if(!poses.empty()){
+                // Equal-duration handle keys, in canvas coordinates and degrees.
+                int seg=min(k/40,int(poses.size())-2);
+                float t=(k-seg*40)/40.f;
+                auto key=[&](int i){return poses[clamp(i,0,int(poses.size()-1))];};
+                auto a=key(seg-1),b=key(seg),c=key(seg+1),d=key(seg+2);
+                auto spline=[&](auto p0,auto p1,auto p2,auto p3){
+                    float u=t*t,v=u*t;
+                    return p0*(-.5f*t+u-.5f*v)+p1*(1.f-2.5f*u+1.5f*v)+
+                        p2*(.5f*t+2.f*u-1.5f*v)+p3*(.5f*v-.5f*u);
+                };
+                constexpr float R=.01745329252f;
+                handle=spline(a.root,b.root,c.root,d.root);
+                float yaw=R*spline(a.yaw,b.yaw,c.yaw,d.yaw);
+                float tilt=R*spline(a.tilt,b.tilt,c.tilt,d.tilt);
+                float roll=R*spline(a.roll,b.roll,c.roll,d.roll);
+                sr=sinf(roll);cr=cosf(roll);
+                direction={cosf(yaw),sinf(yaw),0};normal={-direction.y,direction.x,0};
+                axis=direction*(-sinf(tilt))+V{0,0,-cosf(tilt)};
+                ds=max(.4f,(handle-lastHandle).norm());
+                if(handle.z<L*.31f)throw runtime_error("ferrule through board");
+            }
+            V delta=k?handle-lastHandle:V{};
+            lastHandle=handle;
+            float coupling=.90f-.13f*sat(s.flex);
+            float reach=clamp(span*2.9f/sqrtf(count*9.f),.65f,3.f);
+            if(k>0&&k%4==1)hashLinks+=grid.rebuild(hairs,reach);
+            for(int q=0;q<count;q++)for(int j=2;j<=N;j++)hairs[q].old[j]=hairs[q].x[j];
+            int active=0;
+            for(int q=0;q<count;q++){
+                Hair &b=hairs[q];
+                float lateral=.48f*span*b.u,fore=.10f*span*b.v;
+                float side=lateral*cr-fore*sr;
+                V root=handle+normal*side+direction*(lateral*sr+fore*cr);
+                // Free bristles fan outward slightly at the clamp.
+                V shaft=axis+normal*(b.u*.064f);
+                shaft=shaft/shaft.norm();
+                if(!k){
+                    for(int j=0;j<=N;j++)b.x[j]=root+shaft*(b.rest*j);
+                    continue;
+                }
+                b.x[0]=root;b.x[1]=root+shaft*b.rest;
+                float surface[N+1]={},load[N+1]={};
+                for(int j=2;j<=N;j++){
+                    V rest=root+shaft*(b.rest*j);
+                    V proposal=b.x[j]+delta*coupling+b.velocity[j]*.47f;
+                    b.x[j]=mix(proposal,rest,.14f/(.45f+s.flex));
+                    surface[j]=surfaceAt(b.x[j],span);
+                }
+                if(b.mate>=0){
+                    Hair &other=hairs[b.mate];
+                    V gap=other.old[N]-b.old[N];float dist=gap.norm();
+                    if(dist>1e-5f && dist<reach*1.28f){
+                        float wet=sat((b.paintAt[N].h+other.paintAt[N].h)/(5*scale));
+                        float gain=dist<.17f*reach?.21f:.14f*wet*medium.cohesion;
+                        b.x[N]=b.x[N]+gap*(gain*(dist-.17f*reach)/dist);
+                    }
+                }
+                project(b,s.flex,surface,load);
+                for(int j=2;j<=N;j++){
+                    float h=surfaceAt(b.x[j],span);
+                    if(b.x[j].z<h){load[j]+=h-b.x[j].z;b.x[j].z=h;}
+                    V move=b.x[j]-b.old[j];
+                    if(load[j]>0){
+                        float slip=move.length();
+                        // Stick below a static limit; otherwise apply bounded sliding friction.
+                        float limit=min(.75f*ds,paint.drag*load[j]);
+                        float amount=slip<=limit?1.f:.63f*limit/max(.0001f,slip);
+                        b.x[j].x-=move.x*amount;b.x[j].y-=move.y*amount;
+                        b.x[j].z=max(b.x[j].z,surfaceAt(b.x[j],span));
+                    }
+                    // Hard final length projection. Intersect a sphere about
+                    // the preceding node with the local canvas tangent plane.
+                    V parent=b.x[j-1],unit=b.x[j]-parent;
+                    unit=unit.norm()<1e-6f?shaft:unit/unit.norm();
+                    V resolved=parent+unit*b.rest;
+                    float plane=surfaceAt(resolved,span);
+                    for(int pass=0;pass<4 && resolved.z<plane;pass++){
+                        load[j]+=plane-resolved.z;
+                        float dz=clamp(plane-parent.z,-b.rest,b.rest);
+                        V across={unit.x,unit.y,0};
+                        if(across.length()<.00001f)across=direction*(-1);
+                        float horizontal=sqrtf(max(0.f,b.rest*b.rest-dz*dz));
+                        resolved=parent+across*(horizontal/across.length())+V{0,0,dz};
+                        resolved.z=parent.z+dz;
+                        plane=max(plane,surfaceAt(resolved,span));
+                        if(plane-resolved.z<.0001f)break;
+                    }
+                    b.x[j]=resolved;
+                    if(resolved.z>surfaceAt(resolved,span)+.09f*scale)load[j]=0;
+                    b.velocity[j]=(b.x[j]-b.old[j])-delta*coupling;
+                    float strain=fabsf((b.x[j]-b.x[j-1]).norm()/b.rest-1);
+                    maxStrain=max(maxStrain,strain);
+                }
+                bool on=false;
+                for(int j=2;j<=N;j++)if(load[j]>0){
+                    ++collisions;on=true;
+                    // The normal multiplier, rather than an XY mask, gates contact.
+                    float force=1-expf(-load[j]/(.021f*L));
+                    float strength=alpha*(span/count)*2.50f*force*b.grip;
+                    V move=b.x[j]-b.old[j];
+                    float sweep=max(.22f,min(1.45f*ds,move.length()));
+                    int samples=1+int(move.length()/.87f);
+                    int sx=roundf(normal.x*(side<0?-1:1)),sy=roundf(normal.y*(side<0?-1:1));
+                    for(int m=1;m<=samples;m++){
+                        V hit=b.old[j]+move*(float(m)/samples);
+                        int x=floorf(hit.x),y=floorf(hit.y);
+                        float fx=hit.x-x,fy=hit.y-y;
+                        float a=strength*sweep/samples;
+                        Film &tip=b.paintAt[j];
+                        float satn=sat(b.stock/(.33f*b.initial+.0001f));
+                        float before=tip.h;
+                        contact(tip,satn,x,y,a*(1-fx)*(1-fy),sx,sy,s);
+                        contact(tip,satn,x+1,y,a*fx*(1-fy),sx,sy,s);
+                        contact(tip,satn,x,y+1,a*(1-fx)*fy,sx,sy,s);
+                        contact(tip,satn,x+1,y+1,a*fx*fy,sx,sy,s);
+                        b.stock+=tip.h-before;
+                    }
+                }
+                if(on)active++;
+                // Finite, segment-by-segment capillary refill from the root.
+                for(int j=N;j>0;j--){
+                    Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
+                    float cap=j==N?6*scale:b.initial*.045f;
+                    float feed=min(src.h,.68f*max(0.f,cap-dst.h));
+                    dst.receive(src.k,feed);src.h-=feed;
+                }
+            }
+            steps++;
+            if(record&&!poses.empty()&&k%2==0){
+                render();
+                float info[]={float(w),float(count),float(active),float(k),float(ticks),span,
+                    handle.x,handle.y,handle.z,axis.x,axis.y,axis.z,cr,sr};
+                fwrite(info,sizeof(float),14,stdout);
+                for(auto &b:hairs){
+                    fwrite(b.x,sizeof(V),N+1,stdout);
+                    V col=visible(b.paintAt[N].k);
+                    fwrite(&col,sizeof(V),1,stdout);
+                }
+                fwrite(bytes.data(),1,bytes.size(),stdout);
+            }
+            if(trace){
+                printf("%d %d %d %d %d %.5f %.5f %.5f\n",number,k,ticks,count,active,handle.x,handle.y,handle.z);
+                for(auto &b:hairs){
+                    for(auto &x:b.x)printf("%.3f %.3f %.3f ",x.x,x.y,x.z);
+                    printf("\n");
+                }
+            }
+            elapsed+=duration/(ticks+1);
+            if(elapsed>=1){show();elapsed-=1;}
+        }
+        for(auto &b:hairs)for(auto &f:b.paintAt)remaining+=f.h;
+    }

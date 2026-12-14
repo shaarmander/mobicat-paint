@@ -1,0 +1,11 @@
+/atelier
+/camera
+/*.png
+/*.jpg
+/*.ppm
+/*.mp4
+/*.log
+/*.raw
+/plates/
+__pycache__/
+.DS_Store
