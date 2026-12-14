@@ -21,7 +21,8 @@ def audit(path):
         pts=b[:,:75].astype(float).reshape(-1,25,3)
         radius=b[:,79:80]+(b[:,80:81]-b[:,79:80])*t/24
         x,y,zp=(pts[:,link]+np.diff(pts,axis=1)[:,link]*(t-link)[None,:,None]).transpose(2,0,1)
-        gap=sample(g,x,y)+sample(z,x/10,y/10)+radius-zp
+        scale=len(g)//1000
+        gap=sample(g,x*scale,y*scale)+sample(z,x/10,y/10)+radius-zp
         count+=gap.size
         fails+=np.count_nonzero(gap>1.e-4)
         peak=max(peak,gap.max())

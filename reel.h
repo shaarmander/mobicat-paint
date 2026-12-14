@@ -24,7 +24,11 @@ void airborne(int elapsedMs,int n){
         V tangent=axis+across*b.slant+forward*b.rake;
         float dz=tangent.z*b.rest*N/tangent.norm();
         // Both z and radius are linear in the material coordinate in flight.
+#ifdef CANVAS_3B
+        rootZ=max(rootZ,(1.01f+cloth.ceiling)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
+#else
         rootZ=max(rootZ,(surfaceCeiling+.01f)*scale+max(b.radius(0,scale),b.radius(N,scale)-dz));
+#endif
     }
     shot={2,0,span,cosf(r),sinf(r),0,V{at.x*scale,at.y*scale,rootZ+axis.z*tool->reach}-axis*tool->reach,axis};
 }
@@ -81,7 +85,7 @@ bool spatial=false;
 void emitPatch(Box area){
 #ifdef CANVAS_3B
     fwrite(cloth.z,sizeof(float),Cloth::count,stdout);
-    detail.emit();
+    detail.emit(taken,spent);return;
 #endif
     int l=max(0,area.l),t=max(0,area.u);
     int dx=max(0,min(w-1,area.r)-l+1),dy=max(0,min(w-1,area.d)-t+1);

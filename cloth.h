@@ -4,6 +4,7 @@
 struct Cloth {
     static constexpr int pitch=10, side=101, count=side*side;
     float z[count]={},v[count]={},load[count]={},lap[count]={};
+    float ceiling=0;
     float warp=0,weft=0,drag=.046f;
     void set(const string &mount){
         if(mount=="rigid"){warp=weft=0;}
@@ -36,7 +37,8 @@ struct Cloth {
             float bend=lap[k-1]+lap[k+1]+lap[k-side]+lap[k+side]-4*lap[k];
             v[k]=(1-drag)*v[k]+warp*xx+weft*yy-.002f*bend-load[k];
         }
-        for(int k=0;k<count;k++)z[k]+=v[k];
+        ceiling=0;
+        for(int k=0;k<count;k++){z[k]+=v[k];ceiling=max(ceiling,z[k]);}
         fill(load,load+count,0.f);
     }
 };

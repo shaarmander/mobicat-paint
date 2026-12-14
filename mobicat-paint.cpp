@@ -74,7 +74,7 @@ struct Studio {
     Cloth cloth;
     PigmentGrid detail;
     void idle(int ms){
-        for(int k=0;k<ms;k++){cloth.step();advanceVideo(1);}
+        for(int k=0;k<ms;k++){cloth.step();detail.step(cloth,medium);advanceVideo(1);}
     }
 #endif
     Medium medium;
@@ -211,7 +211,12 @@ struct Studio {
         }
     }
     void save(string filename){
+#ifdef CANVAS_3B
+        if(filename=="/dev/null")return;
+        detail.still(bytes);
+#else
         box.add(0,0);box.add(w-1,w-1);render();
+#endif
         FILE *out=fopen(filename.c_str(),"wb");
         if(!out)throw runtime_error("cannot write PPM");
         fprintf(out,"P6\n%d %d\n255\n",w,w);
@@ -354,7 +359,7 @@ struct Studio {
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
 #ifdef CANVAS_3B
-        mass=detail.inventory();
+        mass=detail.inventory();pushed=detail.flow;
 #endif
         double stored=0;
         for(auto &it:rack)stored+=it.second.wet()+it.second.residue;
@@ -406,9 +411,13 @@ int main(int argc,char**argv){
                 continue;
             }
 #ifdef CANVAS_3B
+            if(cmd=="prime"||cmd=="coat"){
+                if(started)throw runtime_error("prepare canvas before painting");
+                a.detail.prepare(cmd,ss,a.input);continue;
+            }
             if(cmd=="support"){
                 string kind,tail;int density;
-                if(started||!(ss>>kind>>density)||ss>>tail||
+                if(started||a.detail.mesh.ready||!(ss>>kind>>density)||ss>>tail||
                    (density!=4&&density!=8&&density!=16&&density!=32))
                    throw runtime_error("begin with support rigid|tight|loose 4|8|16|32");
                 a.cloth.set(kind);a.detail.density=density;continue;
@@ -434,7 +443,12 @@ int main(int argc,char**argv){
             if(cmd=="handle"){a.poseStroke(ss,brush);continue;}
             if(cmd=="water"){if(!(ss>>a.waterDose)||a.waterDose<0||a.waterDose>2)throw runtime_error("water 0..2");continue;}
             if(cmd=="fibers"){if(!(ss>>a.forced)||a.forced<0||a.forced>4096)throw runtime_error("fibers 0..4096");continue;}
-            if(!started){a.show(10);started=true;}
+            if(!started){
+#ifdef CANVAS_3B
+                a.detail.mesh.prepare();
+#endif
+                a.show(10);started=true;
+            }
             if(cmd=="status"&&argc>3&&string(argv[3])=="pipe"){a.describe();continue;}
             if(cmd=="snapshot"&&argc>3&&string(argv[3])=="pipe"){
                 a.render();fwrite(a.bytes.data(),1,a.bytes.size(),stdout);fflush(stdout);continue;
@@ -497,5 +511,6 @@ int main(int argc,char**argv){
         if(a.gesture.ms)throw runtime_error("unterminated gesture");
         if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
         a.show(60);a.save(argv[2]);a.audit();
+        return 0;
     }catch(exception &e){cerr<<"Line "<<line<<" - "<<e.what()<<'\n';return 1;}
 }

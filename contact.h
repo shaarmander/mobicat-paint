@@ -1,13 +1,14 @@
 // Geometry in native raster coordinates. Radius is a vertical clearance,
 // i.e. a tapered lower envelope on a height field, not a 3D swept sphere.
 float surfaceAt(V p)const{
+#ifdef CANVAS_3B
+    return detail.mesh.at(p)+cloth.at(p.x,p.y);
+#else
     return scale*triangleHeight(p.x,p.y,w,[&](int i){
         float h=reliefHeight(board[i].tooth,board[i].top());
-#ifdef CANVAS_3B
-        h+=cloth.at(i%w,i/w);
-#endif
         return h;
     });
+#endif
 }
 struct Hit {float lift=0,t=1;};
 // Minimum change of endpoint Z with fixed projected footprint. The root is
@@ -17,7 +18,12 @@ Hit obstruction(V a,V b,float ra,float rb)const{
 #ifndef CANVAS_3B
     if(min(a.z-ra,b.z-rb)>surfaceCeiling*scale)return result;
 #endif
+#ifdef CANVAS_3B
+    if(min(a.z-ra,b.z-rb)>1.f+cloth.ceiling)return result;
+    breakpoints(a*4,b*4,[&](float t){
+#else
     breakpoints(a,b,[&](float t){
+#endif
         if(t<=0)return;
         V p=mix(a,b,t);
         float gap=surfaceAt(p)+ra+(rb-ra)*t-p.z;

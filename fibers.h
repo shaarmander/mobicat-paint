@@ -11,7 +11,7 @@ struct Hair {
     V restBend;
 #ifdef CANVAS_3B
     float angle=0,omega=0;
-    V heading;
+    V heading,traction,spring;
     float mode[N]={};
 #endif
     float baseRadius=.5f,tipRatio=.60f;

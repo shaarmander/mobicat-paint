@@ -41,7 +41,7 @@ struct Pose{float stroke,phase,active,count,width;V root,axis;float cr,sr,press,
 #ifdef CANVAS_3B
 #include "cloth.h"
 constexpr int links=24;
-constexpr unsigned magic=0x3343504d;
+constexpr unsigned magic=0x3443504d;
 #else
 constexpr int links=8;
 constexpr unsigned magic=0x3243504d;
@@ -114,7 +114,7 @@ struct Scene{
         for(auto &h:hairs)for(auto &p:h.pt)p=p*scale;
         pose.root=pose.root*scale;pose.width*=scale;
 #ifdef CANVAS_3B
-        readCloth(read);
+        readCloth(read);return;
 #endif
         int a[4];read(a,sizeof(a));int l=a[0],t=a[1],w=a[2],h=a[3];
         if(w==0||h==0)return;
@@ -184,9 +184,12 @@ struct Scene{
         float inv=1/max(.01f,-dir.z);
 #ifndef CANVAS_3B
         constexpr float high=surfaceCeiling,low=-.05f;
+        constexpr int resolution=1;
+#else
+        constexpr int resolution=4;
 #endif
-        V start=(p-dir*(high*inv))*(1/scale);
-        V step=dir*(inv/scale);
+        V start=(p-dir*(high*inv))*(resolution/scale);
+        V step=dir*(resolution*inv/scale);
         float f[]={start.x,start.y,start.x+start.y};
         float slope[]={step.x,step.y,step.x+step.y};
         float next[3],stride[3];
@@ -197,7 +200,7 @@ struct Scene{
         }
         auto gap=[&](float t){
             return high-t-triangleHeight(start.x+t*step.x,start.y+t*step.y,
-                                                  n,[&](int k){
+                                                  n*resolution,[&](int k){
 #ifdef CANVAS_3B
                 return altitude[k];
 #else

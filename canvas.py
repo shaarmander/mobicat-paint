@@ -19,7 +19,7 @@ def capture(score, dest, support='tight', density=16):
         raise ValueError('Expected one or more timed gestures')
     with open(dest, 'xb') as f:
         try:
-            f.write(struct.pack('<4sII', b'MPC3', 1000, count))
+            f.write(struct.pack('<4sII', b'MPC4', 1000, count))
             f.flush()
             subprocess.run([ROOT/'canvas-paint','1000',os.devnull,'spatial','oil'],
                            input=(f'support {support} {density}\n'+score).encode(),
@@ -37,27 +37,35 @@ def from_project(project, dest, support='tight', density=16):
     capture('\n'.join([f'motor {project.grip}',*lines]),dest,support,density)
 
 
-def frames(path):
-    """Pose, 25 positions per strand plus tip data, z mesh, coarse relief.
+def frames(path, telemetry=False):
+    """Pose, 25 positions per strand plus tip data, z mesh, contact mesh (4× for MPC4).
 
     Relief is updated in place. Copy it before advancing if retaining frames.
     """
     with open(path,'rb') as f:
         magic,n,count=struct.unpack('<4sII',f.read(12))
-        if magic!=b'MPC3' or n!=1000 or count<1:
+        if magic not in (b'MPC3',b'MPC4') or n!=1000 or count<1:
             raise ValueError('Expected a 3B scene')
+        modern=magic==b"MPC4"
+        if modern:n*=4
         relief=np.zeros((n,n),np.float32)
         while head:=f.read(60):
             h=np.frombuffer(head,'<f4')
             hair=np.frombuffer(f.read(int(h[3])*324),'<f4').reshape(-1,81)
             z=np.frombuffer(f.read(40804),'<f4').reshape(101,101)
+            stats=None
+            if modern:
+                stats=np.frombuffer(f.read(32),'<f4')
+                f.seek(4000,1)
             d,pages=struct.unpack('<ii',f.read(8))
-            f.seek(pages*4100,1)
+            f.seek(pages*(5124 if modern else 4100),1)
             x,y,w,b=struct.unpack('<4i',f.read(16))
-            if w*b:
+            if modern and w*b:
+                relief[y:y+b,x:x+w]=np.frombuffer(f.read(w*b*4),'<f4').reshape(b,w)
+            elif w*b:
                 patch=np.frombuffer(f.read(w*b*8),'<f4').reshape(b,w,2)
                 relief[y:y+b,x:x+w]=patch[:,:,1]
-            yield h,hair,z,relief
+            yield (h,hair,z,relief,stats) if telemetry else (h,hair,z,relief)
 
 
 def movie(scene,track,dest,width=720,cut=None):

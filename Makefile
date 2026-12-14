@@ -53,3 +53,9 @@ canvas-view: view3d.cpp surface.h cloth.h linen.h
 	$(CXX) $(CXXFLAGS) -DCANVAS_3B -fopenmp $< -o $@
 test-canvas: canvas
 	python3 test-canvas.py
+
+.PHONY: test-material
+test-material: canvas
+	@set -eu; bin=$$(mktemp ./material.XXXXXX); trap 'rm -f "$$bin"' EXIT; \
+	$(CXX) $(CXXFLAGS) -DCANVAS_3B test-material.cpp -o "$$bin"; "$$bin"
+	python3 test-material.py

@@ -1,6 +1,6 @@
 # Mobicat Paint
 
-[Stretched canvas study](CANVAS.md) · Compare rigid, tightly stretched and loose supports with 24-link fibers and tiled oil deposition.
+[3B · Brush, oil and stretched linen](CANVAS.md) · Follow a single 3D stroke across five surfaces, inspect its forces, or compare three support tensions.
 
 [3D replay](SPATIAL.md) · Orbit the canvas in a browser or render a film with close-ups of brush contact.
 

@@ -2,7 +2,7 @@
 // uses the integrated tapered cantilever mode, with a damped angular degree
 // of freedom and an azimuth driven by drag and adjacent fibers.
 int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float sr,
-         float span,Settings s,float alpha,V delta,int tick,float memory){
+         float span,Settings s,float alpha,V /*delta*/,int tick,float memory){
     int active=0;
     const V across=normal*cr+direction*sr,forward=direction*cr-normal*sr;
     // Sweep neighbors by X at three sections of the tuft. Use last tick's
@@ -40,7 +40,8 @@ int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float
         shaft=shaft/shaft.norm();
         float stiffness=b.stiff/(.45f+s.flex);
         if(!tick){b.angle*=memory;b.omega*=memory;}
-        V target=V{shaft.x,shaft.y,0}-V{delta.x,delta.y,0}*paint.drag
+        if(!tick)b.traction=b.spring={};
+        V target=V{shaft.x,shaft.y,0}+b.traction*.47f
                  +lateral[q]+across*(.11f*b.u);
         if(target.length()<1.e-5f)target=direction*(-1);
         target=target/target.length();
@@ -59,7 +60,8 @@ int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float
             b.x[0]=root;
             float lowest=1.e6f;
             for(int j=1;j<=N;j++){
-                float a=angle*b.mode[j-1];
+                float u=b.mode[j-1];
+                float a=angle*(u+.57f*min(.85f,b.traction.length())*u*(1-u));
                 V tangent=shaft*cosf(a)+bend*sinf(a)+across*(b.curve*2*(j-1)/N);
                 b.x[j]=b.x[j-1]+tangent*(b.rest/tangent.norm());
                 if(j>1){
@@ -101,7 +103,14 @@ int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float
             float force=support/(1+.55f*support);
             cloth.press(p,.015f*force);
             V old=mix(b.old[hit-1],b.old[hit],where);
-            float dist=(p-old).length();
+            V slip=p-old;slip.z=0;
+            float dist=slip.length();
+            auto material=detail.sample(p);
+            V reaction=material.react(slip,b.spring,force,medium);
+            b.traction=mix(b.traction,reaction,.24f);
+            detail.mesh.compress(p,force);
+            detail.normal+=force;detail.drag+=reaction.length();
+            detail.contactX+=p.x*force;detail.slide+=dist;
             float radius=b.radius(hit-1,1)*(1-where)+b.radius(hit,1)*where;
             int steps=1+int(dist/max(.05f,.62f*radius));
             // Integrate the contact sweep independently of the camera clock.
@@ -110,10 +119,12 @@ int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float
             float before=ink.h;
             for(int i=0;i<steps;i++){
                 V pos=mix(old,p,(i+.5f)/steps);
-                detail.transfer(pos,radius,dose/steps,ink,s.pickup*paint.pickup,clock,
-                                board,box,spent,taken);
+                detail.transfer(pos,radius,dose/steps,ink,s.pickup*paint.pickup,
+                                reaction/steps,force/steps,spent,taken);
             }
             b.stock+=ink.h-before;
+        }else{
+            b.spring={};b.traction=b.traction*.72f;
         }
         for(int j=N;j>0;j--){
             Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
@@ -122,6 +133,8 @@ int rods(vector<Hair>& hairs,V handle,V direction,V normal,V axis,float cr,float
             dst.receive(src.k,feed);src.h-=feed;
         }
     }
-    if(active)for(auto &b:hairs)settleLinks(b,direction);
+    detail.transport(cloth,medium);
+    detail.gripDrag=detail.normal>0?min(1.5f,detail.drag/detail.normal):0;
+    for(auto &b:hairs)settleLinks(b,direction);
     return active;
 }

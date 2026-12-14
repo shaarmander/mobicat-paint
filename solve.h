@@ -60,7 +60,7 @@
         V lastHandle;
         for(int k=0;k<=ticks;k++){
 #ifdef CANVAS_3B
-            if(k)cloth.step();
+            if(k){cloth.step();detail.step(cloth,medium);}
 #endif
             V normal,axis,handle;
             Gesture::Key key{};
@@ -71,7 +71,11 @@
                 key=gesture.sample(motor?ticks*(.52f*t+.48f*Arm::ease(t)):k);
                 if(motor){
                     bool init=!arm.ready;
-                    arm.drive({key.x,key.y,0},gesture.diameter,paint.drag,false);
+                    float drag=paint.drag;
+#ifdef CANVAS_3B
+                    drag=detail.gripDrag;
+#endif
+                    arm.drive({key.x,key.y,0},gesture.diameter,drag,false);
                     arm.orient(key,init);
                     key.x=arm.tip().x;key.y=arm.tip().y;
                     key.push*=1-.045f*arm.load;

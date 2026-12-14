@@ -1,0 +1,17 @@
+# One brush, one gesture. The five 50-unit strips share a tight support.
+prime 425 1000 1
+coat 475 471 525 529 138c91 .62 .04 0 .08
+coat 525 471 575 529 28478c 4.6 .97 0 .69
+coat 575 471 625 529 924259 2.8 .64 1 .62
+tool round26 26 round sable 0
+dip ffaa35 3
+!8
+brush 1 .24 .86 0 0 .13 1
+gesture sweep carry 100 26 1900
+at 0 354 500 0 0 23 0
+at 10 382.1 500 .73 0 23 0
+at 94 618.14 500 .73 0 23 0
+at 100 635 500 0 0 23 0
+end
+!1
+wait_ms 500

@@ -58,7 +58,7 @@ void approach(int n){
         auto orientation=first;
         arm.orient(orientation,false);
 #ifdef CANVAS_3B
-        cloth.step();
+        cloth.step();detail.step(cloth,medium);
 #endif
         if(cinema)airborne(i,n);
         advanceVideo(1);
