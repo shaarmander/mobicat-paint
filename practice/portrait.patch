@@ -1,0 +1,163 @@
+--- a/flow.h
++++ b/flow.h
+@@ -70,7 +70,7 @@
+     normal=drag=contactX=slide=0;
+     if(ms%40)return;
+     vector<int> ids;
+-    for(auto &t:tiles)ids.push_back(t.first);
++    for(auto &t:tiles)if(t.second.touched>=ms-44)ids.push_back(t.first);
+     if((ms/40)&1)reverse(ids.begin(),ids.end());
+     for(int id:ids){
+         int l=(id%1024)*32,t=(id/1024)*32;
+@@ -82,6 +82,6 @@
+             if(y==t&&!find(x,y-1))face(x,y-1,0,1,cloth,m,true);
+         }
+         // Refresh optical wetness even if no paint is in motion.
+-        if(ms%1000==0&&!lookup[id]->dirty){changed.push_back(id);lookup[id]->dirty=true;}
++        if(ms%2000==0&&!lookup[id]->dirty){changed.push_back(id);lookup[id]->dirty=true;}
+     }
+ }
+--- a/materials.h
++++ b/materials.h
+@@ -5,7 +5,7 @@
+     V ground;
+ };
+ const Paint paints[]={
+-    {"oil",        3.65f,.019f,1.3f,.87f,.82f,1.f,.52f,.87f,0,0,.17f,{208,155,120}},
++    {"oil",        14.4f,.058f,1.3f,.87f,.82f,1.f,.52f,.87f,0,0,.17f,{208,155,120}},
+     {"acrylic",    3.1f,.48f,.62f,1.15f,.42f,.37f,.33f,.48f,0,0,.13f,{233,218,194}},
+     {"gouache",    5.5f,.35f,.78f,1.2f,.15f,0,.39f,.84f,.33f,.40f,.26f,{238,225,202}},
+     {"watercolor", .63f,.255f,.05f,1.73f,.02f,0,.16f,.7f,1,.14f,.48f,{251,246,229}}
+--- a/oil-brush.h
++++ b/oil-brush.h
+@@ -46,7 +46,7 @@
+             int leading=0,links=0;
+             for(int j=2;j<=N;j++){
+                 float sep=b.x[j].z-b.radius(j,1)-surfaceAt(b.x[j]);
+-                float w=sat(1-sep/.124f);
++                float w=sat(1-sep/(.15f+min(.28f,.013f*span)));
+                 w=w*w*(.6f+.4f*j/N);
+                 weights[j]=w;sum+=w;
+                 if(w>.05f)links++;
+@@ -59,7 +59,11 @@
+             float load=push/(1+.61f*push)*sat(sum*1.8f);
+             if(load<.0001f||!leading){
+                 if(b.nearLink){
+-                    if(liquid.enabled)liquid.begin(i,b,detail,cloth,taken);
++                    if(liquid.enabled){
++                        if(handle.z>previousRoot.z && tick>gesture.ms*.55f &&
++                           handle.z+axis.z*tool->reach>-.033f*tool->reach)
++                            liquid.begin(i,b,detail,cloth,taken);
++                    }
+                     else bridges.begin(i,b,detail,cloth,taken);
+                 }
+                 b.nearLink=0;
+@@ -84,11 +88,12 @@
+                     cloth.press(p,.015f*force/div);detail.mesh.compress(p,force/div);
+                     Film &ink=b.paintAt[j];
+                     float before=ink.h;
+-                    float dose=alpha*b.grip*span/hairs.size()*force*(55*dt+.92f*distance);
+-                    int steps=1+int(distance/.18f);
++                    float dose=(span>=50?1.45f:span>=20?1.96f:span>=6?1.77f:1.69f)*alpha*b.grip*span/hairs.size()*force*(55*dt+.92f*distance);
++                    float patch=b.radius(j,1)+min(1.79f,.046f*span)+.068f;
++                    int steps=1+int(distance/max(.18f,.63f*patch));
+                     for(int k=0;k<steps;k++){
+                         V center=mix(old,p,(k+.5f)/steps);
+-                        detail.paintPatch(center,b.radius(j,1),dose/steps,ink,s.pickup*paint.pickup,
++                        detail.paintPatch(center,patch,dose/steps,ink,s.pickup*.38f*paint.pickup,
+                                           f/steps,force/steps,spent,taken);
+                     }
+                     b.stock+=ink.h-before;
+--- a/oil-film.h
++++ b/oil-film.h
+@@ -13,7 +13,7 @@
+     float area=1.f/(d*d),r=max(.49f,1.3f*radius),r2=r*r;
+     float cx=pos.x*d,cy=pos.y*d;
+     int x0=floorf(cx-r*d),x1=floorf(cx+r*d),y0=floorf(cy-r*d),y1=floorf(cy+r*d);
+-    int n=max(1,16/d);
++    int n=r*d>3?1:2;
+     float norm=0,center=mesh.at(pos);
+     weights.clear();
+     for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+@@ -21,7 +21,7 @@
+         for(int j=0;j<n;j++)for(int i=0;i<n;i++){
+             float a=(x+(i+.5f)/n-cx)/d,b=(y+(j+.5f)/n-cy)/d;
+             float w=1-(a*a+b*b)/r2;
+-            if(w>0)sum+=w*w*w*clamp(1+3*(mesh.at(pos+V{a,b,0})-center),.15f,1.8f);
++            if(w>0)sum+=w*w*w*clamp(1-.65f*(mesh.at(pos+V{a,b,0})-center),.54f,1.3f);
+         }
+         norm+=sum;weights.push_back(sum);
+     }
+--- a/pigment-grid.h
++++ b/pigment-grid.h
+@@ -3,7 +3,7 @@
+ #include "traction.h"
+ constexpr int tileSide=32;
+ struct OilCell {
+-    Film film,bound;
++    Film film,bound;V dryColor,skin;
+     float body=0,cure=0;
+     int last=0,relaxed=0;
+     float pressure=0,tx=0,ty=0;
+@@ -15,11 +15,14 @@
+         cure+=(1-cure)*f;
+         film.state.cure=cure;
+         float set=cure>.999f?film.h:f*film.h;
+-        bound.receive(film.k,set,film.state);film.h-=set;
++        dryColor=mix(dryColor,visible(skin),-expm1f(-paint.opacity*set));bound.receive(film.k,set,film.state);film.h-=set;
+     }
+     void add(V k,float h,float thick,float age,Binder oil={}){
+         oil.body=thick;oil.cure=age;
+         if(h<=0)return;
++        float depth=.063f+.025f*(1-thick);
++        float layer=-expm1f(-h/depth)/max(1.e-10f,-expm1f(-(film.h+h)/depth));
++        skin=mix(skin,k,min(1.f,layer));
+         film.receive(k,h,oil);
+         body+=(thick-body)*(h/film.h);
+         cure+=(age-cure)*(h/film.h);
+@@ -39,7 +42,7 @@
+         for(int k=0;k<1024;k++)fine[k]=at(k);
+         cells.swap(fine);skip=1;
+     }
+-    bool dirty=false;
++    bool dirty=false;int touched=-100000;
+ };
+ struct PigmentGrid {
+     int density=16,ms=0,sub=0,refined=0;
+@@ -75,6 +78,7 @@
+             t->cells.resize(1024/(t->skip*t->skip));
+         }
+         if(!coating&&t->skip!=1){t->split();refined++;}
++        if(!coating)t->touched=ms;
+         if(!t->dirty){changed.push_back(id);t->dirty=true;}
+         return t->at(offset(x,y));
+     }
+@@ -106,7 +110,7 @@
+             float u=(x+.5f)/d,v=(y+.5f)/d;
+             float wave=1.53f*u+.39f*v+.49f*sinf(v*.36f)+.38f*cosf(u*.49f+v*.12f);
+             float h=thickness*(1+ridge*(.73f*cosf(wave)+.27f*sinf(2.1f*wave+.13f*v)));
+-            p.bound.receive(k,h*cure);p.add(k,h*(1-cure),body,cure,{body,cure,.23f+.4f*body,1});
++            p.dryColor=mix(p.dryColor,visible(k),-expm1f(-paint.opacity*h*cure));p.bound.receive(k,h*cure);p.add(k,h*(1-cure),body,cure,{body,cure,.23f+.4f*body,1});
+             relief(x*spacing,y*spacing,h*spacing*spacing);input+=double(h)/(d*d);
+         }
+         coating=false;
+@@ -171,7 +175,7 @@
+         p.age(ms);
+         a=1-expf(-paint.opacity*p.film.h);
+         b=(1-a)*(1-expf(-paint.opacity*p.bound.h));
+-        return visible(p.film.k)*a+visible(p.bound.k)*b;
++        return visible(p.skin)*a+p.dryColor*(1-a);
+     }
+     void still(vector<unsigned char> &bytes)const{
+         vector<V> pixels(1000000);
+--- a/solve.h
++++ b/solve.h
+@@ -78,7 +78,7 @@
+ #endif
+                     arm.drive({key.x,key.y,0},gesture.diameter,drag,false);
+                     arm.orient(key,init);
+-                    key.x=arm.tip().x;key.y=arm.tip().y;
++                    key.x+=.34f*(arm.tip().x-key.x);key.y+=.34f*(arm.tip().y-key.y);
+                     key.push*=1-.045f*arm.load;
+                 }
+                 constexpr float rad=.01745329252f;

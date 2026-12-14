@@ -71,3 +71,10 @@ test-convergence: canvas
 .PHONY: test-free-surface
 test-free-surface: canvas
 	python3 test-free-surface.py
+
+.PHONY: practice test-practice
+practice: practice-paint canvas-view
+practice-paint: mobicat-paint.cpp $(wildcard *.h) practice/build.py practice/station.h practice/portrait.patch
+	python3 practice/build.py
+test-practice: practice
+	python3 -m unittest practice.test_practice

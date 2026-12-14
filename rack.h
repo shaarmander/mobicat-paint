@@ -118,6 +118,16 @@ void service(string cmd,stringstream &in){
     Tool &t=*tool;
     t.ageTo(clock);
     string col,tail;
+    // Two pigment wells meet at a signed transverse coordinate on the tuft.
+    bool split=cmd=="side_dip";
+    V other{};
+    float seam=0;
+    if(split){
+        string hex;
+        if(t.pad()||!(in>>hex>>seam)||!(seam>=-1&&seam<=1))
+            throw runtime_error("side_dip minusColor splitPosition plusColor dose (brush only)");
+        other=pigment(rgb(hex));cmd="dip";
+    }
     float f=1;
     if(cmd=="dip"&&!(in>>col))throw runtime_error("dip RRGGBB amount");
     if((cmd!="rinse"&&!(in>>f))||in>>tail||!(f>=0&&f<=(cmd=="dip"?3.f:1.f)))
@@ -139,6 +149,7 @@ void service(string cmd,stringstream &in){
     }
     for(auto &b:t.bundle){
         if(cmd=="dip"){
+            V charge=split&&b.u<seam?other:k;
             // Add a finite dose, first filling exposed tips. No implicit purge.
             float left=min(b.initial*f,max(0.f,3*b.initial-b.stock));
             input+=left;
@@ -147,16 +158,16 @@ void service(string cmd,stringstream &in){
                 float cap=j==N?6*scale:b.initial*.066f;
                 float fill=min(left,max(0.f,cap-cell.h));
                 #ifdef CANVAS_3B
-                cell.receive(k,fill,detail.recipe);
+                cell.receive(charge,fill,detail.recipe);
 #else
-                cell.receive(k,fill);
+                cell.receive(charge,fill);
 #endif
                 left-=fill;
             }
             #ifdef CANVAS_3B
-            b.paintAt[0].receive(k,left,detail.recipe);
+            b.paintAt[0].receive(charge,left,detail.recipe);
 #else
-            b.paintAt[0].receive(k,left);
+            b.paintAt[0].receive(charge,left);
 #endif
         }else for(Film &cell:b.paintAt){
             if(cmd=="stir"){

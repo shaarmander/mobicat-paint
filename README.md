@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[4A and 4B · Learning the brush](PRACTICE.md) · Use the calibrated oil brushes, run the 16 paired tests and film the new sleeping cat sketch.
+
 [3E.1 · Local 3D oil](FREE-SURFACE.md) · Reproduce the brush-lift comparison, inspect individual fluid particles and check the volume of the reconstructed mesh.
 
 [3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This branch adds an opt-in CPU solver and 3D replay.

@@ -388,6 +388,9 @@ struct Studio {
         if(!isfinite(err)||err>1.e-4)throw runtime_error("volume balance");
     }
 };
+#ifdef OIL_STATION
+#include "practice/station.h"
+#endif
 int main(int argc,char**argv){
     int line=0;
     try{
@@ -404,7 +407,13 @@ int main(int argc,char**argv){
         a.record=argc>3&&string(argv[3])=="record";
         if(argc>4)a.choose(argv[4]);
 #ifdef CANVAS_3B
-        if(w!=1000||string(paint.name)!="oil"||!(a.spatial||a.trace||a.meter))
+        bool study=false;
+#ifdef OIL_STATION
+        study=argc>3&&string(argv[3])=="study";
+        istringstream trial;
+        if(study&&!next_trial(a,trial))return 0;
+#endif
+        if(w!=1000||string(paint.name)!="oil"||!(study||a.spatial||a.trace||a.meter))
             throw runtime_error("canvas-paint requires 1000, oil and spatial|meter|trace");
 #endif
         if(argc>5){
@@ -415,7 +424,12 @@ int main(int argc,char**argv){
         bool started=false;
         Settings brush;
         string row;
-        while(getline(cin,row)){
+#ifdef OIL_STATION
+        istream &source=study?static_cast<istream&>(trial):cin;
+#else
+        istream &source=cin;
+#endif
+        while(getline(source,row)){
             line++;
             stringstream ss(row);
             string cmd;
@@ -427,6 +441,9 @@ int main(int argc,char**argv){
                 continue;
             }
 #ifdef CANVAS_3B
+#ifdef OIL_STATION
+            if(study&&cmd=="observe"){sample_window(a);continue;}
+#endif
             if(cmd=="oil_solver"){
                 int hz;string extra;
                 if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
@@ -479,7 +496,7 @@ int main(int argc,char**argv){
                 a.arm.mode=id;continue;
             }
             if(cmd=="tool"){a.selectTool(ss);continue;}
-            if(cmd=="wipe"||cmd=="rinse"||cmd=="dip"||cmd=="stir"){
+            if(cmd=="side_dip"||cmd=="wipe"||cmd=="rinse"||cmd=="dip"||cmd=="stir"){
                 a.service(cmd,ss);continue;
             }
             if(cmd=="paint"){string name;ss>>name;a.choose(name);continue;}
