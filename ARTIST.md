@@ -42,6 +42,7 @@ The server uses the Python MCP SDK and stdio. No model key, hosted inference or 
 | resume | Replay a named checkpoint. Use replace_current=true to discard an open canvas after saving. |
 | export_png | Save a clean, full-resolution painting. |
 | timelapse | Replay the session to a new MP4. Set speed between 0.25 and 32. Disable side_view for a square movie. |
+| replay_3d | Export a brush-only HTML replay, or use interactive=false for an orbit movie. See [3D replay](SPATIAL.md). |
 
 Call new_canvas, then pass this object to paint. Observe the result before deciding what to do next.
 

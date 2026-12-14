@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[3D replay](SPATIAL.md) · Orbit the canvas in a browser or render a film with close-ups of brush contact.
+
 [Artist API](ARTIST.md) · Paint with Python or a local MCP client, save a session and replay with a visible brush.
 
 [Physical toolkit](TOOLKIT.md) · Build a brush, print with foam, lift paint with cloth or replay the eight-tool cat.
@@ -20,7 +22,7 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone -b milestone-3-artist-api https://github.com/shaarmander/mobicat-paint.git
+git clone -b studio-3d-replay https://github.com/shaarmander/mobicat-paint.git
 cd mobicat-paint
 make studio
 ```

@@ -57,3 +57,26 @@ void describe(){
     }
     fflush(stdout);
 }
+
+// Spatial stream adds a dirty rectangle of linear-depth descriptors after
+// each pose. RGB uses the normal studio finish. Last two bytes are relief
+// (1/24 film units) and mobile fraction sampled when the patch was touched.
+bool spatial=false;
+void emitPatch(Box area){
+    int l=max(0,area.l),t=max(0,area.u);
+    int dx=max(0,min(w-1,area.r)-l+1),dy=max(0,min(w-1,area.d)-t+1);
+    int header[]={l,t,dx,dy};
+    fwrite(header,sizeof(int),4,stdout);
+    if(!dx||!dy)return;
+    vector<unsigned char> row(5*dx);
+    for(int y=t;y<t+dy;y++){
+        for(int x=0;x<dx;x++){
+            int i=y*w+l+x;
+            const auto &p=board[i];
+            for(int c=0;c<3;c++)row[5*x+c]=bytes[3*i+c];
+            row[5*x+3]=min(255.f,p.top()*24);
+            row[5*x+4]=255*sat(p.surface.h);
+        }
+        fwrite(row.data(),1,row.size(),stdout);
+    }
+}

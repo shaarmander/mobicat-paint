@@ -36,3 +36,10 @@ test-artist: mobicat-paint
 	python3 test-artist.py
 artist-server: mobicat-paint
 	@python3 artist_server.py
+
+view3d: view3d.cpp
+	$(CXX) $(CXXFLAGS) -fopenmp $< -o $@
+
+.PHONY: test-spatial
+test-spatial: mobicat-paint view3d
+	python3 test-spatial.py

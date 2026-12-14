@@ -216,6 +216,11 @@ class Studio:
         from camera import export
         export(self,path,speed,side_view)
 
+    def spatial(self,path,speed=4,width=1080,**options):
+        """Export an orbit movie (.mp4) or an offline 3D viewer (.html)."""
+        from spatial import export
+        return export(self.project,path,speed,width,**options)
+
     def close(self):
         if self.proc:
             self.proc.terminate()

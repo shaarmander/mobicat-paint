@@ -189,10 +189,12 @@ struct Studio {
     }
     void show(int n=1){
         if(!video)return;
+        Box patch=box;
         render();
         while(n-->0){
             if(cinema)emitShot();
-            if(fwrite(bytes.data(),1,bytes.size(),stdout)!=bytes.size())throw runtime_error("video pipe closed");
+            if(spatial){emitPatch(patch);patch=Box{};}
+            else if(fwrite(bytes.data(),1,bytes.size(),stdout)!=bytes.size())throw runtime_error("video pipe closed");
             frames++;
         }
     }
@@ -357,7 +359,8 @@ int main(int argc,char**argv){
         int w=stoi(argv[1]);
         if(w<128||w>4096)throw runtime_error("width must be 128..4096");
         Studio a(w,argc>3&&string(argv[3])=="video");
-        a.cinema=argc>3&&string(argv[3])=="cinema";
+        a.spatial=argc>3&&string(argv[3])=="spatial";
+        a.cinema=a.spatial||(argc>3&&string(argv[3])=="cinema");
         a.video|=a.cinema;
         a.trace=argc>3&&string(argv[3])=="trace";
         a.meter=argc>3&&string(argv[3])=="meter";

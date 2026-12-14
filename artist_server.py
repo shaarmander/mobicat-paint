@@ -92,6 +92,12 @@ def timelapse(name:Name,speed:float=3,side_view:bool=True)->str:
     live().movie(p,speed,side_view)
     return str(p)
 
+@tool
+def replay_3d(name:Name,interactive:bool=True,speed:float=4)->str:
+    """Save a brush-only replay with a perspective camera. HTML for orbit controls or MP4 for automatic orbit."""
+    p=path(name,'.html' if interactive else '.mp4')
+    return str(live().spatial(p,speed))
+
 if __name__=='__main__':
     try:server.run(transport='stdio')
     finally:
