@@ -20,7 +20,7 @@ class Desk:
     def paint(self, recipe):
         if not self.process or not recipe.startswith(self.recipe):
             self.close()
-            self.process = Popen(['./atelier',str(size),os.devnull,'pipe'],stdin=PIPE,stdout=PIPE)
+            self.process = Popen(['./mobicat-paint',str(size),os.devnull,'pipe'],stdin=PIPE,stdout=PIPE)
             self.recipe = ''
         pipe = self.process
         pipe.stdin.write((recipe[len(self.recipe):]+'snapshot\n').encode())
@@ -49,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(Path(path).read_bytes(),'text/plain')
     def do_POST(self):
         if (self.path!='/paint' or self.headers['Host']!=host or
-            self.headers.get('Origin')!='http://'+host or self.headers.get('X-Atelier')!='1'):
+            self.headers.get('Origin')!='http://'+host or self.headers.get('X-Mobicat-Paint')!='1'):
             return self.send_error(403)
         try:
             n = int(self.headers.get('Content-Length',0))

@@ -1,6 +1,8 @@
-# Atelier Paint
+# Mobicat Paint
 
-A CPU painting simulator with an eight-segment fiber brush, four paint formulations and a local studio. The folder includes two authored scores for the sleeping cat and an explicit 3D handle motion. No photo, guide image or target-matching pass enters the renderer.
+**A physically simulated digital painting engine.**
+
+The Mobicat Paint Engine runs on the CPU with an eight-segment fiber brush, four paint formulations and a local studio. The folder includes two authored scores for the sleeping cat and an explicit 3D handle motion. No photo, guide image or target-matching pass enters the renderer.
 
 Run `make gallery` to render the sleeping cat and a matching brush test in all four paints. The portrait uses 637 strokes in oil, acrylic and gouache, and a separate 141-stroke watercolor study.
 
@@ -10,8 +12,8 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone https://github.com/shaarmander/atelier-paint.git
-cd atelier-paint
+git clone https://github.com/shaarmander/mobicat-paint.git
+cd mobicat-paint
 make studio
 ```
 
@@ -19,7 +21,7 @@ For a first render without a browser, run these commands from the repository roo
 
 ```sh
 make
-./atelier 512 stroke.ppm still oil < Motion.paint
+./mobicat-paint 512 stroke.ppm still oil < Motion.paint
 ```
 
 The output is a PPM image you can open in an image viewer. Install optional tools for PNGs, time lapses and the 3D brush demo with `sudo apt install imagemagick ffmpeg libcairo2 fonts-dejavu-core`. Run `make demo` to make `Contact.mp4`. The optional studio smoke test uses Node.js 18 or newer.
@@ -45,7 +47,7 @@ The interface is a local workstation app. It requires the native executable and 
     make movie PAINT=watercolor SIZE=1220
     make demo
     make gallery
-    ./atelier 1440 study.ppm < Study.paint
+    ./mobicat-paint 1440 study.ppm < Study.paint
 
 The renderer writes binary PPM. The still and gallery commands need ImageMagick 6 with convert, montage and DejaVu fonts. Movies require FFmpeg with libx264 and an even square size. The close-up uses the Linux Cairo runtime libcairo.so.2 and DejaVu Sans. The executable accepts sizes from 128 to 4096. Numerical sampling and the automatic fiber count vary with resolution. Move previous outputs out of the source folder before rebuilding if you want to keep them.
 
@@ -74,7 +76,7 @@ Write one command per line. Lines beginning with # are comments. Coordinates use
 
 See Motion.paint for the crossing in the video. The last stroke is a series of handle poses. The syntax is handle, hex color, strength, diameter and at least two groups of six numbers. Each group gives X Y Z yaw tilt roll. Positions use board units and angles use degrees. The position is the center of the clamped ends. Yaw sets the direction of travel used by the tilted shaft. Tilt is measured from vertical. Roll rotates the footprint on the canvas plane. These are projected ferrule controls, not a rigid-body six-axis robot calibration. Each key interval uses 40 integration steps with Catmull-Rom interpolation. Use enough keys to keep movement slow. Keep Z high enough that the clamp never reaches the surface. Free length is approximately 75% of diameter plus 3.5 raster pixels.
 
-    ./atelier 640 demo.ppm trace < Motion.paint > fibers.txt
+    ./mobicat-paint 640 demo.ppm trace < Motion.paint > fibers.txt
 
 Each trace frame starts with stroke number, step, total intervals, fiber count, contact count and XYZ handle coordinates. Each following row contains the nine XYZ node positions of one fiber, in raster units. The record option instead writes a binary stream used by camera.cpp. The camera displays every other solver step of explicit handle strokes at 24 fps, with the pigment at each tip, the evolving canvas and the number of fibers with a positive contact correction. The metal ferrule, dry hair color, cast shadows and camera tracking are display geometry. The strokes and fiber positions are computed by the solver.
 
@@ -101,7 +103,7 @@ The native suite checks repeatability, no-load behavior, wet versus dry transfer
 
 ## Source guide
 
-- [atelier.cpp](atelier.cpp) reads strokes, maintains the canvas and renders frames.
+- [mobicat-paint.cpp](mobicat-paint.cpp) reads strokes, maintains the canvas and renders frames.
 - [fibers.h](fibers.h) and [solve.h](solve.h) handle bristle motion, contact and paint transfer.
 - [materials.h](materials.h) defines the four paints and their drying and mixing behavior.
 - [Motion.paint](Motion.paint) drives the brush demo. [Swatches.paint](Swatches.paint) is a small starting point for custom scenes.

@@ -118,7 +118,7 @@ int main(){
         sheet(.097f,.108f,.51f);sheet(.11f,.123f,1.26f);sheet(.135f,.146f,.48f);
         V bg{25,35,40},cream{251,242,220},honey{248,182,85};
         rect(0,0,W,100,bg);rect(0,860,W,140,bg);
-        text(42,64,32,"ATELIER   /   03",cream,1);text(654,63,24,"OIL    •    8 SEGMENTS",honey,1);
+        text(42,64,32,"MOBICAT PAINT",cream,1);text(654,63,24,"OIL    •    8 SEGMENTS",honey,1);
         string phase=tick<70?"Approach":tick<135?"Press":tick<395?"Sweep":tick<466?"Release":"Lift";
         text(42,929,38,phase,cream,1);
         text(512,925,26,to_string(on)+" / "+to_string(n)+" fibers in contact",cream,0);

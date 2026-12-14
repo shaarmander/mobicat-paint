@@ -1,4 +1,4 @@
-// Atelier - a thin, mobile surface layer over a dry painting.
+// Mobicat Paint Engine - a thin, mobile surface layer over a dry painting.
 // Coordinates use a 1000-unit board. Film thickness and time use studio units.
 #include <algorithm>
 #include <cmath>
@@ -314,7 +314,7 @@ struct Studio {
 int main(int argc,char**argv){
     int line=0;
     try{
-        if(argc<3)throw runtime_error("atelier width output.ppm [video] < painting");
+        if(argc<3)throw runtime_error("mobicat-paint width output.ppm [video] < painting");
         int w=stoi(argv[1]);
         if(w<128||w>4096)throw runtime_error("width must be 128..4096");
         Studio a(w,argc>3&&string(argv[3])=="video");

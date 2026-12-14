@@ -8,7 +8,7 @@ for name in oil acrylic gouache watercolor; do
  gouache) file=gouache.png; title='Gouache'; note='Matte layers that lift when damp';;
  watercolor) file=Paper.png; title='Watercolor'; note='Transparent washes on light paper';;
  esac
- sed '1d' Motion.paint | ./atelier 720 "plates/$name.ppm" still "$name"
+ sed '1d' Motion.paint | ./mobicat-paint 720 "plates/$name.ppm" still "$name"
  convert "$file" -resize 840x840 -background '#f7f4ec' -gravity south -splice 0x120 -gravity northwest -fill '#192b35' -font DejaVu-Serif -pointsize 47 -annotate +0+850 "$title" -font DejaVu-Sans -pointsize 26 -annotate +0+912 "$note" "plates/$name.png"
  convert "plates/$name.ppm" -crop 690x420+15+150 +repage -gravity south -background '#f7f4ec' -splice 0x84 -gravity northwest -font DejaVu-Serif -pointsize 36 -fill '#192b35' -annotate +0+429 "$title" "plates/$name-c.png"
 done
