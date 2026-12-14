@@ -1,0 +1,13 @@
+# Same gesture with and without joint dynamics.
+brush 2.9 .1 1 0 .2 .12 1
+fibers 115
+gesture turn 114967 100 60 800
+at   0 100 530 0   0 21 0
+at  12 177 566 .8  0 21 0
+at  33 376 378 .89 0 21 0
+at  47 484 612 .94 0 21 0
+at  60 597 396 .89 0 21 0
+at  77 738 567 .84 0 21 0
+at  90 836 544 .68 0 21 0
+at 100 925 446 0   0 21 0
+end

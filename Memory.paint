@@ -1,0 +1,36 @@
+# Same bristles and path translated vertically, one initial charge.
+brush 1 .2 1 0 .3 .18 1
+fibers 256
+tool filbert 123
+dip 103e62 2.4
+gesture first carry 100 123 940
+at   0  80 183 0 0 21 0
+at  10 140 180 .9 -10 21 3
+at  47 480 127 .97 0 23 6
+at  87 820 213 .87 9 25 4
+at 100 932 200 0 -14 24 8
+end
+wait_ms 120
+gesture second carry 100 123 940
+at   0  80 403 0 0 21 0
+at  10 140 400 .9 -10 21 3
+at  47 480 347 .97 0 23 6
+at  87 820 433 .87 9 25 4
+at 100 932 420 0 -14 24 8
+end
+wait_ms 120
+gesture third carry 100 123 940
+at   0  80 623 0 0 21 0
+at  10 140 620 .9 -10 21 3
+at  47 480 567 .97 0 23 6
+at  87 820 653 .87 9 25 4
+at 100 932 640 0 -14 24 8
+end
+wait_ms 120
+gesture fourth carry 100 123 940
+at   0  80 843 0 0 21 0
+at  10 140 840 .9 -10 21 3
+at  47 480 787 .97 0 23 6
+at  87 820 873 .87 9 25 4
+at 100 932 860 0 -14 24 8
+end

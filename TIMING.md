@@ -36,7 +36,7 @@ wait_ms 120
 - A header contains a label (letters, digits, hyphens or underscores), hex pigment, strength from 0 to 100, brush diameter from 1 to 500 board units and integer duration from 2 to 30,000 ms.
 - Each key contains percent time, X, Y, normalized pressure, yaw, tilt and roll. Time starts at 0 and ends at 100. Space keys at least one simulated millisecond apart. A repeated position creates a dwell. The interpolator uses monotone cubic Hermite curves per channel, with zero derivative at interior reversals. Use unwrapped angles to rotate across 180 degrees.
 - XY locates the nominal tip before bending. Pressure from 0 to 1 commands brush penetration. Actual contact depends on the fiber geometry and surface. Yaw rotates in the board plane from positive X toward positive Y (±720 degrees). Tilt inclines the shaft away from vertical (±65 degrees). Roll turns the brush across its width (±360 degrees).
-- The current brush supplies load, pickup, flex and displacement. Timed keys override the three static orientation and pressure controls. Each gesture starts with a fresh brush.
+- The current brush supplies load, pickup, flex and displacement. Timed keys override the three static orientation and pressure controls. Each gesture starts with a fresh brush unless you select a [named brush](MEMORY.md).
 - `wait_ms` advances the simulation clock by 0 to 30,000 integer milliseconds. Wet film is aged lazily when revisited. Settling still runs after a stroke. No full-board flow runs during waits.
 - `!2` stretches the 24 fps replay to twice the frame count for the motion. It leaves the solver unchanged. Initial and final video holds are separate. Older width paths and explicit handle commands retain their original distance and step conventions.
 

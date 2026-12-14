@@ -10,8 +10,12 @@
         const double initialNet=spent-taken;
         float span=max(width,1.f);
         int count=forced?forced:clamp(int(2.28f*span)+4,12,2400);
+        if(tool)count=tool->bundle.size();
         maxFibers=max(maxFibers,count);
-        vector<Hair> hairs(count);
+        vector<Hair> fresh(tool?0:count);
+        vector<Hair> &hairs=tool?tool->bundle:fresh;
+        const bool motor=timed && arm.mode;
+        float memory=tool && tool->used ? expf(-max(0.f,clock-tool->parked)/(.07f+.12f*s.flex)) : 0;
         Grid grid(count);
         float L=max(6.f,.75f*span+3.5f);
         float maxPush=.123f*L;
@@ -19,7 +23,7 @@
         float incline=.30f+.46f*s.tilt;
         float lean=sinf(incline),vertical=cosf(incline);
         float charge=s.load*scale*(130+span/scale*.57f)*alpha*2.28f*span/count;
-        for(int q=0;q<count;q++){
+        if(!tool)for(int q=0;q<count;q++){
             Hair &b=hairs[q];
             b.u=2*(q+.5f+.36f*noise())/count-1;
             b.v=noise()*sqrtf(1-b.u*b.u);
@@ -59,7 +63,15 @@
             if(timed){
                 // A 1 kHz clock independent of path length and playback speed.
                 clock=startTime+k*.001f;
-                key=gesture.sample(k);
+                float t=float(k)/ticks;
+                key=gesture.sample(motor?ticks*(.52f*t+.48f*Arm::ease(t)):k);
+                if(motor){
+                    bool init=!arm.ready;
+                    arm.drive({key.x,key.y,0},gesture.diameter,paint.drag,false);
+                    arm.orient(key,init);
+                    key.x=arm.tip().x;key.y=arm.tip().y;
+                    key.push*=1-.045f*arm.load;
+                }
                 constexpr float rad=.01745329252f;
                 float yaw=key.yaw*rad, tilt=key.tilt*rad;
                 cr=cosf(key.roll*rad);sr=sinf(key.roll*rad);
@@ -126,7 +138,17 @@
                 V shaft=axis+normal*(b.u*.064f);
                 shaft=shaft/shaft.norm();
                 if(!k){
-                    for(int j=0;j<=N;j++)b.x[j]=root+shaft*(b.rest*j);
+                    // Transport residual bend and velocity into the next brush pose.
+                    V oldRoot=b.x[0],oldStep=b.x[1]-oldRoot;
+                    float angle=tool?atan2f(direction.y,direction.x)-tool->heading:0;
+                    auto carry=[&](V p){
+                        return V{p.x*cosf(angle)-p.y*sinf(angle),p.y*cosf(angle)+p.x*sinf(angle),p.z}*memory;
+                    };
+                    for(int j=0;j<=N;j++){
+                        V bend=carry(b.x[j]-oldRoot-oldStep*j);
+                        b.x[j]=root+shaft*(b.rest*j)+bend;
+                        b.velocity[j]=carry(b.velocity[j]);
+                    }
                     continue;
                 }
                 b.x[0]=root;b.x[1]=root+shaft*b.rest;
@@ -219,6 +241,7 @@
                     dst.receive(src.k,feed);src.h-=feed;
                 }
             }
+            if(motor)arm.load+=.12f*(active/float(count)-arm.load);
             steps++;
             if(timed && meter)
                 printf("%d,%s,%d,%.4f,%.4f,%.5f,%.4f,%.4f,%.4f,%d,%d,%.6f,%.3f\n",
@@ -249,6 +272,11 @@
                 elapsed=float(elapsed)+duration/(ticks+1);
                 if(elapsed>=1){show();elapsed-=1;}
             }
+            if(motor)logMotion(false,k,active,count);
         }
-        for(auto &b:hairs)for(auto &f:b.paintAt)remaining+=f.h;
+        if(tool){
+            tool->ageTo(clock);
+            tool->used=true;tool->parked=clock;
+            tool->heading=atan2f(direction.y,direction.x);
+        }else for(auto &b:hairs)for(auto &f:b.paintAt)remaining+=f.h;
     }

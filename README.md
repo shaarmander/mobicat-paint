@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Brush memory and arm control](MEMORY.md) · Reuse a brush, compare grips and render the cat.
+
 [Timed gestures and speed test](TIMING.md) · Try the 1 kHz brush solver, record pointer timing or replay the 637-stroke study.
 
 **A physically simulated digital painting engine.**
@@ -14,7 +16,7 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone -b milestone-1-timed-gestures https://github.com/shaarmander/mobicat-paint.git
+git clone -b milestone-2-brush-memory https://github.com/shaarmander/mobicat-paint.git
 cd mobicat-paint
 make studio
 ```
@@ -34,7 +36,7 @@ The output is a PPM image you can open in an image viewer. Install optional tool
 Open http://127.0.0.1:8219/ on the same computer if it does not open automatically. Stop with Ctrl+C. The server binds to loopback for one local user. Browser state is transient. Save your painting before reloading the page.
 
 1. Select a paint. Changing the formulation replays the whole board. One board uses one paint at a time.
-2. Choose Blank canvas. Draw a blue line with the flat brush. Select a warm yellow and pull it across the blue. Each stroke loads a fresh brush. The drag preview is a line. Releasing the pointer runs the native solver.
+2. Choose Blank canvas. Draw a blue line with the flat brush. Select a warm yellow and pull it across the blue. By default, each stroke loads a fresh brush. Enable Keep paint between strokes for a reusable brush. The drag preview is a line. Releasing the pointer runs the native solver.
 3. Choose Dry the paint. Select Clean blender, pull from the middle of the blue onto untouched paper and inspect what leaves the brush. Repeat for acrylic, then gouache with Brush water at 1. Drying advances by simulation time rather than wall-clock seconds.
 4. Choose Sleeping cat. The watercolor version uses 141 marks and the other paints use 637. Use Save PNG for the 900 px studio image or Save strokes to render at higher resolution. Undo and formulation changes can take several seconds because they replay earlier marks.
 

@@ -1,0 +1,35 @@
+# Collect red from the streak. Then drag the same brush across blank ground.
+brush 3 .1 1 0 .2 .2 1
+ba2519 100 759 64 210 774 255 224 793 402 212
+brush 1 1.95 1 0 .25 .13 1
+fibers 240
+tool flat 137
+dip fff0bb 1.0
+gesture crossing carry 100 137 1050
+at 0 70 255 0 0 17 0
+at 12 140 245 .9 -5 20 0
+at 50 516 238 1 3 21 6
+at 91 766 266 .86 5 24 11
+at 100 819 279 0 6 25 11
+end
+wait_ms 160
+dip fff0bb 1.0
+stir 0.55
+gesture carryover carry 100 137 880
+at 0 70 592 0 0 17 0
+at 12 140 582 .9 -5 20 0
+at 50 516 575 1 3 21 6
+at 91 860 603 .86 5 24 11
+at 100 937 616 0 6 25 11
+end
+wait_ms 160
+rinse
+dip fff0bb 1.0
+stir 0.55
+gesture clean carry 100 137 880
+at 0 70 837 0 0 17 0
+at 12 140 827 .9 -5 20 0
+at 50 516 820 1 3 21 6
+at 91 860 848 .86 5 24 11
+at 100 937 861 0 6 25 11
+end

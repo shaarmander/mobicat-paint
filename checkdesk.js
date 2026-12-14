@@ -25,6 +25,17 @@ cv.onpointerup({...pen,timeStamp:450,clientX:560,pressure:0});await settle();
 assert(recipe().includes('gesture pen ') && recipe().includes(' 400\\nat 0 '));
 assert.equal($('status').textContent,'3 strokes');
 const timed=pixels.data.slice();$('undo').onclick();await settle();$('redo').onclick();await settle();assert.deepEqual(timed,pixels.data);
+$('keep').checked=true;$('arm').value='normal';
+async function movePen(y){
+ cv.onpointerdown({...pen,clientY:y});
+ cv.onpointermove({...pen,timeStamp:300,clientY:y,clientX:330});
+ cv.onpointerup({...pen,timeStamp:480,clientY:y,clientX:560});await settle();
+}
+await movePen(320);await movePen(400);
+assert(recipe().includes('gesture pen carry'));assert.equal(recipe().split('dip ').length,2);
+$('wipe').onclick();await settle();$('rinse').onclick();await settle();$('dip').onclick();await settle();
+assert.equal($('status').textContent,'5 strokes');
+assert(recipe().includes('wipe .8')&&recipe().includes('rinse')&&recipe().includes('motor normal'));
 await draw('cat');assert.equal($('status').textContent,'637 strokes');console.log('Oil cat loaded');
 $('paint').value='watercolor';await $('paint').onchange();await settle();
 assert(recipe().includes('Last light'));assert(recipe().startsWith('paint watercolor'));

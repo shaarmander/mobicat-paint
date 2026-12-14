@@ -6,6 +6,7 @@ struct Gesture {
     int ms=0;
     float diameter=0, alpha=0;
     V color;
+    bool carry=false;
     vector<Key> keys;
     size_t segment=0;
 
@@ -18,7 +19,8 @@ struct Gesture {
            !(strength>=0 && strength<=100 && diameter>=1 && diameter<=500) ||
            duration<2 || duration>30000)
             throw runtime_error("gesture label RRGGBB strength diameter duration_ms");
-        color=rgb(pigmentName);
+        carry=pigmentName=="carry";
+        color=carry?V{}:rgb(pigmentName);
         alpha=.01f*strength;
         ms=duration;
         keys.clear();
@@ -37,7 +39,7 @@ struct Gesture {
     }
 
     // Shape-preserving cubic interpolation. Zero slope at a reversal or hold.
-    Key sample(int tick) {
+    Key sample(float tick) {
         float t=100.f*tick/ms;
         while(segment+2<keys.size() && t>keys[segment+1].t) ++segment;
         auto channel=[&](float Key::*member){

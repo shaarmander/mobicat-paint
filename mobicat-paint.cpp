@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <random>
+#include <map>
 using namespace std;
 
 struct V {
@@ -55,6 +56,7 @@ struct Settings {
 };
 #include "fibers.h"
 #include "gesture.h"
+#include "motor.h"
 struct Box{
     int l=10000,u=10000,r=-1,d=-1;
     void add(int x,int y){
@@ -64,12 +66,21 @@ struct Box{
 struct Studio {
     Medium medium;
     Gesture gesture;
+    #include "rack.h"
     bool meter=false;
     void finishGesture(Settings s){
         if(gesture.keys.size()<2 || gesture.keys.back().t!=100)
             throw runtime_error("gesture needs keys from 0 to 100 percent");
         ++number;
         dab=Box{};
+        if(gesture.carry!=bool(tool) || (tool && tool->width!=gesture.diameter))
+            throw runtime_error("use carry and the selected diameter for a named tool");
+        if(arm.mode && arm.ready){
+            auto &k=gesture.keys.front();
+            float gap=(V{k.x,k.y,0}-arm.goal).length();
+            approach(112+int(.49f*gap));
+        }
+        if(tool)tool->ageTo(clock);
         simulate({},gesture.diameter*scale,0,s,gesture.color,gesture.alpha);
         settle();
         gesture.ms=0;
@@ -321,11 +332,13 @@ struct Studio {
     void audit(){
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
-        double err=abs(mass+remaining-input)/max(1.,input);
+        double stored=0;
+        for(auto &it:rack)stored+=it.second.wet()+it.second.residue;
+        double err=abs(mass+stored+removed+remaining-input)/max(1.,input);
         cerr<<paint.name<<" peak-fibers "<<maxFibers<<" steps "<<steps<<" contacts "<<collisions
             <<" neighbors "<<hashLinks<<" lifted "<<lifted<<" peak-relative-stretch "<<maxStrain<<"\n";
         cerr<<number<<" strokes, "<<frames<<" frames. Film "<<mass<<" loaded "<<input
-            <<" discarded "<<remaining<<" pickup "<<taken<<" displaced "<<pushed
+            <<" stored "<<stored<<" removed "<<removed<<" discarded "<<remaining<<" pickup "<<taken<<" displaced "<<pushed
             <<" levelled "<<levelled<<" exchanged "<<exchanged<<" relative mass error "<<err<<'\n';
         if(!isfinite(err)||err>1.e-4)throw runtime_error("volume balance");
     }
@@ -342,6 +355,11 @@ int main(int argc,char**argv){
         if(a.meter)cout<<"stroke,label,ms,x,y,pressure,yaw,tilt,roll,contact,fibers,net_paint,speed\n";
         a.record=argc>3&&string(argv[3])=="record";
         if(argc>4)a.choose(argv[4]);
+        if(argc>5){
+            a.motion=fopen(argv[5],"wx");
+            if(!a.motion)throw runtime_error("motion CSV must be a new file");
+            fputs("frame,stroke,air,ms,step,goal_x,goal_y,elbow_x,elbow_y,shoulder_rad,wrist_x,wrist_y,elbow_rad,pinch_x,pinch_y,wrist_rad,grip_x,grip_y,finger_rad,tip_x,tip_y,lag,active,count,flex,wet\n",a.motion);
+        }
         bool started=false;
         Settings brush;
         string row;
@@ -356,7 +374,20 @@ int main(int argc,char**argv){
                 else throw runtime_error("expected at or end");
                 continue;
             }
+            if(cmd=="motor"){
+                string mode,tail;
+                if(!(ss>>mode)||ss>>tail)throw runtime_error("motor off|normal|loose|firm");
+                int id=mode=="normal"?1:mode=="loose"?2:mode=="firm"?3:mode=="off"?0:-1;
+                if(id<0)throw runtime_error("unknown motor mode");
+                if(!id)a.arm=Arm{};
+                a.arm.mode=id;continue;
+            }
+            if(cmd=="tool"){a.selectTool(ss);continue;}
+            if(cmd=="wipe"||cmd=="rinse"||cmd=="dip"||cmd=="stir"){
+                a.service(cmd,ss);continue;
+            }
             if(cmd=="paint"){string name;ss>>name;a.choose(name);continue;}
+            if(cmd=="handle"&&a.tool)throw runtime_error("use tool off first");
             if(cmd=="handle"){a.poseStroke(ss,brush);continue;}
             if(cmd=="water"){if(!(ss>>a.waterDose)||a.waterDose<0||a.waterDose>2)throw runtime_error("water 0..2");continue;}
             if(cmd=="fibers"){if(!(ss>>a.forced)||a.forced<0||a.forced>4096)throw runtime_error("fibers 0..4096");continue;}
@@ -394,6 +425,7 @@ int main(int argc,char**argv){
                     throw runtime_error("invalid brush");
                 continue;
             }
+            if(a.tool)throw runtime_error("use tool off before legacy strokes");
             V c;
             if(cmd=="mix"){
                 string left,right;float f;
@@ -412,6 +444,7 @@ int main(int argc,char**argv){
             a.stroke(c,opacity/100,pts,brush);
         }
         if(a.gesture.ms)throw runtime_error("unterminated gesture");
+        if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
         a.show(60);a.save(argv[2]);a.audit();
     }catch(exception &e){cerr<<"Line "<<line<<" - "<<e.what()<<'\n';return 1;}
 }
