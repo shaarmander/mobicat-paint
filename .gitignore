@@ -9,3 +9,13 @@
 /plates/
 __pycache__/
 .DS_Store
+
+/paintings/
+/.venv/
+/view3d
+
+/canvas-paint
+/canvas-view
+
+/*.scene
+/practice-paint

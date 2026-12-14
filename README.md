@@ -1,5 +1,25 @@
 # Mobicat Paint
 
+[Milestone 4 · An oil painter with feedback](MILESTONE4.md) · Try strokes on copies of the wet canvas, compare the results, and carry a lesson from a seascape into a cat portrait. Includes reproducible 3D films.
+
+[4A and 4B · Learning the brush](PRACTICE.md) · Use the calibrated oil brushes, run the 16 paired tests and film the new sleeping cat sketch.
+
+[3E.1 · Local 3D oil](FREE-SURFACE.md) · Reproduce the brush-lift comparison, inspect individual fluid particles and check the volume of the reconstructed mesh.
+
+[3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This branch adds an opt-in CPU solver and 3D replay.
+
+[3B · Brush, oil and stretched linen](CANVAS.md) · Follow a single 3D stroke across five surfaces, inspect its forces, or compare three support tensions.
+
+[3D replay](SPATIAL.md) · Orbit the canvas in a browser or render a film with close-ups of brush contact.
+
+[Artist API](ARTIST.md) · Paint with Python or a local MCP client, save a session and replay with a visible brush.
+
+[Physical toolkit](TOOLKIT.md) · Build a brush, print with foam, lift paint with cloth or replay the eight-tool cat.
+
+[Brush memory and arm control](MEMORY.md) · Reuse a brush, compare grips and render the cat.
+
+[Timed gestures and speed test](TIMING.md) · Try the 1 kHz brush solver, record pointer timing or replay the 637-stroke study.
+
 **A physically simulated digital painting engine.**
 
 The Mobicat Paint Engine runs on the CPU with an eight-segment fiber brush, four paint formulations and a local studio. The folder includes two authored scores for the sleeping cat and an explicit 3D handle motion. No photo, guide image or target-matching pass enters the renderer.
@@ -32,7 +52,7 @@ The output is a PPM image you can open in an image viewer. Install optional tool
 Open http://127.0.0.1:8219/ on the same computer if it does not open automatically. Stop with Ctrl+C. The server binds to loopback for one local user. Browser state is transient. Save your painting before reloading the page.
 
 1. Select a paint. Changing the formulation replays the whole board. One board uses one paint at a time.
-2. Choose Blank canvas. Draw a blue line with the flat brush. Select a warm yellow and pull it across the blue. Each stroke loads a fresh brush. The drag preview is a line. Releasing the pointer runs the native solver.
+2. Choose Blank canvas. Draw a blue line with the flat brush. Select a warm yellow and pull it across the blue. By default, each stroke loads a fresh brush. Enable Keep paint between strokes for a reusable brush. The drag preview is a line. Releasing the pointer runs the native solver.
 3. Choose Dry the paint. Select Clean blender, pull from the middle of the blue onto untouched paper and inspect what leaves the brush. Repeat for acrylic, then gouache with Brush water at 1. Drying advances by simulation time rather than wall-clock seconds.
 4. Choose Sleeping cat. The watercolor version uses 141 marks and the other paints use 637. Use Save PNG for the 900 px studio image or Save strokes to render at higher resolution. Undo and formulation changes can take several seconds because they replay earlier marks.
 
@@ -82,7 +102,7 @@ Each trace frame starts with stroke number, step, total intervals, fiber count, 
 
 ## Mechanical model
 
-The root and first link of each fiber are clamped. Each numerical step predicts the other seven nodes, then uses four XPBD sweeps for length and second-difference bending. Compliance includes the fixed step factor. Canvas height includes tooth and accumulated film. Contact uses local vertical projection, a stick threshold and bounded sliding friction. A final sphere-plane projection controls residual stretch. Contact load is a proxy from vertical corrections. No mark is deposited by an airborne brush.
+The root and first link of each fiber are clamped. Each numerical step predicts the other seven nodes, then uses four XPBD sweeps for length and second-difference bending. Compliance includes the fixed step factor. Canvas height includes tooth and accumulated film. Contact uses local vertical projection, a stick threshold and bounded sliding friction. A final fixed-length projection checks tapered segments at every triangle boundary on the textured paint surface. The 3D film camera reads the same heights. See [surface contact](SPATIAL.md#surface-contact-3a) for assumptions and tests. Contact load is a proxy from vertical corrections. No mark is deposited by an airborne brush.
 
 A 3D spatial hash is rebuilt every fourth step. Tips can attract a nearby wet neighbor, retain it over a short separation and repel it at very short range. This is sparse nearest-neighbor coupling, not full strand self-collision. Each node holds a finite local paint inventory. Capillary feed replenishes the distal nodes from their neighbors. Contact substeps can lift, mix and redistribute mobile pigment.
 
@@ -104,7 +124,7 @@ The native suite checks repeatability, no-load behavior, wet versus dry transfer
 ## Source guide
 
 - [mobicat-paint.cpp](mobicat-paint.cpp) reads strokes, maintains the canvas and renders frames.
-- [fibers.h](fibers.h) and [solve.h](solve.h) handle bristle motion, contact and paint transfer.
+- [fibers.h](fibers.h), [solve.h](solve.h), [surface.h](surface.h) and [contact.h](contact.h) handle bristle motion, contact and paint transfer.
 - [materials.h](materials.h) defines the four paints and their drying and mixing behavior.
 - [Motion.paint](Motion.paint) drives the brush demo. [Swatches.paint](Swatches.paint) is a small starting point for custom scenes.
 

@@ -11,8 +11,25 @@ details{margin:12px 0 18px}summary{cursor:pointer;color:var(--accent);padding:8p
 <aside><h2 id="material">Oil</h2><p id="info"></p><label id="damp">Brush water <output id="dose"></output><input id="water" type="range" min="0" max="2" value="1" step=".05"></label><h2>Pigments</h2><div class="row"><input type=color id="left" value="#c84921" aria-label="Pigment A"><div id="mixture"></div><input type=color id="right" value="#ffe6ab" aria-label="Pigment B"></div>
 <div id="chips"></div><label>Mix <output id="fraction"></output><input id="blend" type=range min=0 max=100 value=20></label>
 <hr><h2>Brush</h2><select aria-label="Brush preset" id="preset"><option>Round</option><option>Dry bristle</option><option>Flat</option><option>Clean blender</option><option>Fine liner</option></select>
+<label><input id="timed" type="checkbox" checked> Capture stroke timing</label>
+<div id="motionControls">
+<p>Lift to render. Timed strokes capture up to 30 seconds.</p>
+<label>Arm response
+<select id="arm"><option value="off">Direct path</option><option value="normal">Normal</option><option value="firm">Firm</option><option value="loose">Loose</option></select></label>
+<label><input type="checkbox" id="keep"> Keep paint between strokes</label>
+<div id="rack" hidden>
+<label>Tool head <select id="head">
+<option value="round">Pointed round</option><option>flat</option><option>bright</option><option>filbert</option>
+<option>fan</option><option>rigger</option><option>mop</option><option>dagger</option>
+<option>deerfoot</option><option>comb</option><option>knife</option><option>sponge</option>
+<option>rag</option><option value="">Legacy brush</option></select></label>
+<div id="hairSettings"><label>Hair <select id="hair"><option>nylon</option><option>hog</option><option>sable</option><option>squirrel</option><option>goat</option><option>mixed</option></select></label>
+<label>Wear <select id="wear"><option value="0">New</option><option value="0.4">Used</option><option value="0.8">Worn</option></select></label></div>
+<p>Each head, material, wear and width has its own paint. New rags start clean. Dip again to add the selected mix.</p>
+<div class="row"><button id="dip">Dip</button><button id="wipe">Wipe 80%</button><button id="rinse">Rinse</button></div>
+<p id="toolInfo"></p></div></div>
 <div id="sliders"></div><details><summary>Paint and bristle behavior</summary><div id="physics"></div></details><div class="row"><button id="dry">Dry the paint</button></div>
-<p>Choose a preset, then open Paint and bristle behavior to tune it. Drag to paint. The full brush simulation runs on release. Swatches set the left pigment. Use the clean blender to move wet paint.</p></aside></main>
+<p>Enable Keep paint between strokes to choose a physical head. Presets adjust the stroke controls. Drag to paint. The full brush simulation runs on release. Swatches set the left pigment. Use the clean blender to move wet paint.</p></aside></main>
 <script>
 const $=s=>document.getElementById(s),cv=$('board'),ctx=cv.getContext('2d'),W=cv.width;
 const settings=[['Width',1,170,1],['Paint load',0,3,.05],['Pickup',0,2,.05],['Flex',0,1.5,.05],['Roll',-90,90,1],['Tilt',0,1,.05],['Displacement',0,1,.05],['Pressure',.1,1.8,.05],['Flow',0,1,.01],['Yield threshold',0,1,.01],['Bristle cohesion',0,1,.01],['Lift softness',0,1,.01]];
@@ -63,30 +80,97 @@ async function draw(which){
  if(!res.ok)throw Error();const rgb=new Uint8Array(await res.arrayBuffer());
  pixels=ctx.createImageData(W,W);const d=pixels.data;
  for(let i=0,j=0;i<rgb.length;){d[j++]=rgb[i++];d[j++]=rgb[i++];d[j++]=rgb[i++];d[j++]=255}
- ctx.putImageData(pixels,0,0);$('status').textContent=(recipe().match(/^(?:mix |[a-f\d]{6} )/gm)||[]).length+' strokes';
+ ctx.putImageData(pixels,0,0);$('status').textContent=(recipe().match(/^(?:gesture |mix |[a-f\d]{6} )/gm)||[]).length+' strokes';
  }catch{$('status').textContent='Render failed. Undo or check the local server.'}
- finally{busy=false;$('paint').disabled=false;cv.classList.remove('busy');document.querySelectorAll('button').forEach(b=>b.disabled=false);$('undo').disabled=!historyList.length;$('redo').disabled=!forward.length}
+ finally{busy=false;rackState();$('paint').disabled=false;cv.classList.remove('busy');document.querySelectorAll('button').forEach(b=>b.disabled=false);$('undo').disabled=!historyList.length;$('redo').disabled=!forward.length}
 }
 function commit(s){historyList.push(s+'\n');forward=[];draw()}
 for(const id of ['new','cat','sample'])$(id).onclick=()=>{if(historyList.length>(subject==='new'?0:1)&&!confirm('Replace current painting? Save your work first.'))return;draw(id)};
 $('undo').onclick=()=>{forward.push(historyList.pop());draw()};$('redo').onclick=()=>{historyList.push(forward.pop());draw()};$('dry').onclick=()=>commit('rest 400');
 const download=(name,url)=>{const a=document.createElement('a');a.download=name;a.href=url;a.click()};
 $('save').onclick=()=>download('Study.png',cv.toDataURL());$('recipe').onclick=()=>{const url=URL.createObjectURL(new Blob([recipe()]));download('Study.paint',url);setTimeout(()=>URL.revokeObjectURL(url),5000)};
+// Store event times alongside the canvas samples. Heading follows the
+// tangent, unwrapped to prevent sudden rotations across the +/-180 degree seam.
+function pigmentHex(){
+ return preview.match(/\d+/g).map(n=>Number(n).toString(16).padStart(2,'0')).join('')
+}
+function rackState(){
+ const width=Number(inputs[0].value),shape=$('head').value;
+ const pad={knife:'steel',sponge:'foam',rag:'cotton'}[shape];
+ $('hairSettings').hidden=!!pad||!shape;
+ const spec=shape?' '+shape+' '+(pad||$('hair').value+' '+$('wear').value):'';
+ const tool='tool pen'+width+spec.replaceAll(' ','_')+' '+width+spec;
+ const used=new Set(recipe().match(/^tool pen.*$/gm)||[]);
+ const known=used.has(tool),full=!known&&used.size>=32;
+ $('motionControls').hidden=!$('timed').checked;
+ $('rack').hidden=!$('keep').checked;
+ $('toolInfo').textContent=full?'Rack full. Select an existing width or start a new board.':
+    'Width '+width+(known?' · Using retained paint':' · New tool')+' · '+used.size+'/32';
+ return {tool,known,full}
+}
+function service(op){
+ if(busy||points)return;
+ const {tool,full}=rackState();
+ if(!full)commit(tool+'\n'+op+'\ntool off')
+}
+const dip=()=>'dip '+pigmentHex()+' '+inputs[1].value;
+$('dip').onclick=()=>service(dip());
+$('wipe').onclick=()=>service('wipe .8');
+$('rinse').onclick=()=>service('rinse');
+$('head').onchange=$('hair').onchange=$('wear').onchange=$('keep').onchange=$('timed').onchange=rackState;
+const oldWidth=inputs[0].oninput;
+inputs[0].oninput=()=>{oldWidth();rackState()};
+function timedStroke(samples,event){
+ const ms=Math.min(30000,Math.max(36,Math.round(event.timeStamp-samples[0][3])));
+ const width=Number(inputs[0].value), tilt=(.30+.46*inputs[5].value)*180/Math.PI;
+ const rgb=$('keep').checked?'carry':pigmentHex();
+ const lines=['gesture pen '+rgb+' 100 '+width+' '+ms];
+ let last=-2,yaw=0;
+ function key(t,x,y,p){
+    lines.push(['at',100*t/ms,x,y,p.toFixed(4),yaw.toFixed(3),tilt.toFixed(3),inputs[4].value].join(' '));
+ }
+ let tip=samples[0],lastPush=0;
+ for(let i=0;i<samples.length;i++){
+    const b=samples[i],a=samples[Math.max(i-1,0)],c=samples[Math.min(i+1,samples.length-1)];
+    const t=Math.round(b[3]-samples[0][3]);
+    if(t>ms-2)break;
+    if(t-last<2)continue;
+    if(a[0]!==c[0]||a[1]!==c[1]){
+        const angle=Math.atan2(c[1]-a[1],c[0]-a[0])*180/Math.PI;
+        yaw+=(angle-yaw+900)%360-180;
+        yaw=Math.max(-720,Math.min(720,yaw));
+    }
+    const push=Math.min(1,(.14+inputs[7].value*(.068+.932*(b[2]/width)**2))/1.25);
+    key(t,b[0],b[1],push);last=t;tip=b;lastPush=push
+ }
+ if(ms-last>22)key(ms-12,tip[0],tip[1],lastPush);
+ const end=event.timeStamp-samples[0][3]>30000?tip:point(event);
+ key(ms,end[0],end[1],0);
+ return lines.join('\n')+'\nend'
+}
 function point(e){
  const r=cv.getBoundingClientRect(),pos=x=>Math.round(Math.max(-200,Math.min(1200,x*1000/r.width))*10)/10;
- return [pos(e.clientX-r.left),pos(e.clientY-r.top),+(inputs[0].value*(e.pointerType==='pen'?Math.max(.08,e.pressure):1)).toFixed(2)]
+ return [pos(e.clientX-r.left),pos(e.clientY-r.top),+(inputs[0].value*(e.pointerType==='pen'?Math.max(.08,e.pressure):1)).toFixed(2),e.timeStamp]
 }
 cv.onpointerdown=e=>{if(busy||points||e.button!==0)return;cv.setPointerCapture(e.pointerId);points=[point(e)]};
 cv.onpointermove=e=>{if(!points||!cv.hasPointerCapture(e.pointerId)||points.length>=1800)return;
- const a=points.at(-1),b=point(e);if(Math.hypot(b[0]-a[0],b[1]-a[1])<2)return;points.push(b);
+ const a=points.at(-1),b=point(e);if(Math.hypot(b[0]-a[0],b[1]-a[1])<2 && (!$("timed").checked || b[3]-a[3]<12))return;points.push(b);
  ctx.strokeStyle=inputs[1].value==0?'#ffffff77':preview;ctx.lineWidth=b[2]*W/1000;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a[0]*.9,a[1]*.9);ctx.lineTo(b[0]*.9,b[1]*.9);ctx.stroke()
 };
 cv.onpointercancel=()=>{points=null;if(pixels)ctx.putImageData(pixels,0,0)};
 cv.onpointerup=e=>{if(!points||!cv.hasPointerCapture(e.pointerId))return;
- if(points.length===1){let [x,y,z]=points[0];points=[[x-z*.45,y,z*.35],[x,y,z],[x+z*.45,y,z*.35]]}
+ const timed=$('timed').checked && Number.isFinite(e.timeStamp);
+ if(!timed&&points.length===1){let [x,y,z]=points[0];points=[[x-z*.45,y,z*.35],[x,y,z],[x+z*.45,y,z*.35]]}
  const brush='medium '+inputs.slice(8).map(i=>i.value).join(' ')+'\nbrush '+inputs.slice(1,8).map(i=>i.value).join(' ');
  const c='mix '+$('left').value.slice(1)+' '+$('right').value.slice(1)+' '+$('blend').value/100;
- const s='water '+$('water').value+'\n'+brush+'\n'+c+' 100 '+points.flat().join(' ');points=null;commit(s)
+ const mark=timed?timedStroke(points,e):c+' 100 '+points.flatMap(p=>p.slice(0,3)).join(' ');
+ let prefix='motor '+(timed&&$('arm').value||'off')+'\n',suffix='';
+ if(timed&&$('keep').checked){
+    const {tool,full,known}=rackState();
+    if(full){cv.onpointercancel();return}
+    prefix+=tool+'\n'+(known||$('head').value==='rag'?'':dip()+'\n');suffix='\ntool off'
+ }
+ const s='water '+$('water').value+'\n'+brush+'\n'+prefix+mark+suffix;points=null;commit(s)
 };
 draw('sample');
 </script></html>

@@ -1,0 +1,12 @@
+tool line 5 rigger sable 0
+dip ffd47a 2
+!7
+brush 1 .10 .86 0 0 .13 1
+gesture sweep carry 100 5 790
+at 0 449 499 0 0 20 0
+at 13 462 500 .62 0 20 0
+at 33 486 496 .73 0 20 0
+at 57 512 501 .93 0 20 0
+at 83 543 497 .59 0 20 0
+at 100 572 499 0 0 20 0
+end

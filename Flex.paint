@@ -1,0 +1,18 @@
+oil_solver 2000
+lift_mm 1
+prime 0 1000 .62
+fibers 38
+tool round 16 round sable 0
+recipe .69 .42 1
+medium .64 .12 .12 .78
+dip d55524 1.5
+!8
+brush 1 .23 .95 0 0 .13 1
+gesture reverse carry 100 16 900
+at 0 470 500 0 0 22 -7
+at 20 480 500 .69 0 22 -7
+at 45 517 500 .85 6 25 26
+at 59 523 503 .77 20 19 51
+at 84 493 506 .62 12 17 21
+at 100 490 506 0 6 17 0
+end

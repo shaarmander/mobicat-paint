@@ -1,0 +1,16 @@
+oil_solver 2000
+lift_mm 0.6
+prime 0 1000 .75
+coat 485 495 516 505 247785 .64 .26 0 .12
+fibers 12
+tool test 8 bright nylon 0
+recipe .52 .42 1
+dip ffb242 1.4
+!18
+brush 1 .26 .86 0 0 .13 1
+gesture press carry 100 8 280
+at 0 487 500 0 0 26 0
+at 20 491 500 .68 0 26 0
+at 80 509 500 .68 0 26 0
+at 100 513 500 0 0 26 0
+end

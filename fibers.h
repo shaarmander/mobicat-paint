@@ -1,8 +1,28 @@
+#ifdef CANVAS_3B
+constexpr int N=24;
+#else
 constexpr int N=8;
+#endif
 struct Hair {
     V x[N+1],old[N+1],velocity[N+1];
     Film paintAt[N+1];
     float u,v,rest,stiff,grip,initial,stock;
+    float slant=0,rake=0,bend[N+1]={},wick=1,curve=0,split=0;
+    V restBend;
+#ifdef CANVAS_3B
+    float angle=0,omega=0;
+    V heading,traction,spring;
+    float mode[N]={};
+    // Local rotations, rates and a friction spring at each link.
+    V turn[N+1],angular[N+1],friction[N+1];
+    float preload[N+1]={};
+    int nearLink=0;
+    float nearLoad=0;
+#endif
+    float baseRadius=.5f,tipRatio=.60f;
+    float radius(int j,float scale)const{
+        return scale*baseRadius*(1+(tipRatio-1)*j/N);
+    }
     int next=-1,mate=-1;
 };
 float sq(V d){return d.x*d.x+d.y*d.y+d.z*d.z;}
@@ -56,8 +76,10 @@ void project(Hair &h,float flex,float floorZ[],float load[]){
     for(int it=0;it<4;it++){
         for(int j=1;j<N;j++){
             V C=h.x[j-1]-h.x[j]*2+h.x[j+1];
-            float inv=1.f/((j==1?1:j==2?5:6)+beta);
-            V dl=(C+bendLambda[j]*beta)*(-inv);
+            float compliance=h.bend[j]>0?beta/h.bend[j]:beta;
+            C=C-h.restBend;
+            float inv=1.f/((j==1?1:j==2?5:6)+compliance);
+            V dl=(C+bendLambda[j]*compliance)*(-inv);
             bendLambda[j]=bendLambda[j]+dl;
             if(j>=3)h.x[j-1]=h.x[j-1]+dl;
             if(j>=2)h.x[j]=h.x[j]-dl*2;

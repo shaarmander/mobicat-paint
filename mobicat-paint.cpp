@@ -1,4 +1,5 @@
 // Mobicat Paint Engine - a thin, mobile surface layer over a dry painting.
+#include <array>
 // Coordinates use a 1000-unit board. Film thickness and time use studio units.
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <random>
+#include <map>
 using namespace std;
 
 struct V {
@@ -37,9 +39,18 @@ V rgb(string s){
     int n=stoi(s,nullptr,16);
     return {float(n>>16),float((n>>8)&255),float(n&255)};
 }
+#ifdef CANVAS_3B
+#include "oil-units.h"
+#endif
 struct Film {
     V k; float h=0;
+#ifdef CANVAS_3B
+    Binder state;
+    void receive(V color,float amount,Binder source={}){
+        if(amount>0)state.blend(source,amount/(h+amount));
+#else
     void receive(V color,float amount){
+#endif
         if(amount<=0)return;
         h+=amount;
         k=mix(k,color,amount/h);
@@ -53,15 +64,64 @@ struct Medium {
 struct Settings {
     float load=1,pickup=.32,flex=1,roll=0,tilt=.25,spread=.17,pressure=1;
 };
+#include "toolkit.h"
 #include "fibers.h"
+#include "surface.h"
+#include "gesture.h"
+#include "motor.h"
 struct Box{
     int l=10000,u=10000,r=-1,d=-1;
     void add(int x,int y){
         l=min(l,x-2); r=max(r,x+2); u=min(u,y-2); d=max(d,y+2);
     }
 };
+#ifdef CANVAS_3B
+#include "cloth.h"
+
+#include "fiber-contact.h"
+#include "elastic.h"
+#include "pigment-grid.h"
+#include "filaments.h"
+#include "local-oil.h"
+#endif
 struct Studio {
+#ifdef CANVAS_3B
+    Cloth cloth;
+    PigmentGrid detail;
+    void idle(int ms){
+        for(int k=0;k<ms;k++){cloth.step();detail.step(cloth,medium);advanceVideo(1);}
+    }
+#endif
     Medium medium;
+    Gesture gesture;
+    #include "rack.h"
+    #include "reel.h"
+    bool meter=false;
+    void finishGesture(Settings s){
+        if(gesture.keys.size()<2 || gesture.keys.back().t!=100)
+            throw runtime_error("gesture needs keys from 0 to 100 percent");
+        ++number;
+        dab=Box{};
+        if(gesture.carry!=bool(tool) || (tool && tool->width!=gesture.diameter))
+            throw runtime_error("use carry and the selected diameter for a named tool");
+        if(tool && tool->pad() && (trace||record))
+            throw runtime_error("fiber trace is only available for brushes");
+        if(arm.mode && arm.ready){
+            auto &k=gesture.keys.front();
+            float gap=(V{k.x,k.y,0}-arm.goal).length();
+            approach(112+int(.49f*gap));
+        }
+        if(tool)tool->ageTo(clock);
+        simulate({},gesture.diameter*scale,0,s,gesture.color,gesture.alpha);
+        settle();
+        shot={};
+        gesture.ms=0;
+    }
+    void advanceVideo(int ms){
+        elapsed+=ms*.024*tempo;
+        int n=int(elapsed+1e-9);
+        if(n>0){show(n);elapsed-=n;}
+    }
     int maxFibers=0,steps=0,collisions=0,hashLinks=0;
     float maxDepth=0, maxStrain=0;
     double lifted=0;
@@ -103,7 +163,8 @@ struct Studio {
     Box dab;
     double levelled=0,exchanged=0;
     int w,number=0,frames=0;
-    float scale,clock=0,elapsed=0,tempo=1;
+    float scale,clock=0,tempo=1;
+    double elapsed=0;
     bool video;
     vector<Pixel> board;
     vector<unsigned char> bytes;
@@ -155,14 +216,22 @@ struct Studio {
     }
     void show(int n=1){
         if(!video)return;
+        Box patch=box;
         render();
         while(n-->0){
-            if(fwrite(bytes.data(),1,bytes.size(),stdout)!=bytes.size())throw runtime_error("video pipe closed");
+            if(cinema)emitShot();
+            if(spatial){emitPatch(patch);patch=Box{};}
+            else if(fwrite(bytes.data(),1,bytes.size(),stdout)!=bytes.size())throw runtime_error("video pipe closed");
             frames++;
         }
     }
     void save(string filename){
+#ifdef CANVAS_3B
+        if(filename=="/dev/null")return;
+        detail.still(bytes);
+#else
         box.add(0,0);box.add(w-1,w-1);render();
+#endif
         FILE *out=fopen(filename.c_str(),"wb");
         if(!out)throw runtime_error("cannot write PPM");
         fprintf(out,"P6\n%d %d\n255\n",w,w);
@@ -232,6 +301,7 @@ struct Studio {
     void contact(Film &tip,float saturation,int x,int y,float weight,int sx,int sy,const Settings &s){
         if(weight<=.001f||x<0||y<0||x>=w||y>=w)return;
         Pixel &p=board[y*w+x];
+        if(gesture.ms && p.mark==number)age(p);
         if(p.mark!=number){
             age(p);p.mark=number;p.contact=0;
         }
@@ -275,6 +345,7 @@ struct Studio {
         spent+=release;
         tip.h-=release;
     }
+    #include "pads.h"
     #include "solve.h"
     void stroke(V color,float alpha,const vector<V>& pts,Settings s){
         ++number;dab=Box{};
@@ -302,15 +373,25 @@ struct Studio {
     void audit(){
         double mass=0;
         for(auto &p:board)mass+=p.surface.h+p.soluble.h+p.relief;
-        double err=abs(mass+remaining-input)/max(1.,input);
+#ifdef CANVAS_3B
+        mass=detail.inventory()+bridges.volume()+liquid.volume();pushed=detail.flow;
+        if(detail.sub)oilReport();
+#endif
+        double stored=0;
+        for(auto &it:rack)stored+=it.second.wet()+it.second.residue;
+        double err=abs(mass+stored+removed+remaining-input)/max(1.,input);
         cerr<<paint.name<<" peak-fibers "<<maxFibers<<" steps "<<steps<<" contacts "<<collisions
             <<" neighbors "<<hashLinks<<" lifted "<<lifted<<" peak-relative-stretch "<<maxStrain<<"\n";
         cerr<<number<<" strokes, "<<frames<<" frames. Film "<<mass<<" loaded "<<input
-            <<" discarded "<<remaining<<" pickup "<<taken<<" displaced "<<pushed
+            <<" stored "<<stored<<" removed "<<removed<<" discarded "<<remaining<<" pickup "<<taken<<" displaced "<<pushed
             <<" levelled "<<levelled<<" exchanged "<<exchanged<<" relative mass error "<<err<<'\n';
         if(!isfinite(err)||err>1.e-4)throw runtime_error("volume balance");
     }
 };
+#ifdef OIL_STATION
+#include "practice/station.h"
+#include "atelier/session.h"
+#endif
 int main(int argc,char**argv){
     int line=0;
     try{
@@ -318,26 +399,143 @@ int main(int argc,char**argv){
         int w=stoi(argv[1]);
         if(w<128||w>4096)throw runtime_error("width must be 128..4096");
         Studio a(w,argc>3&&string(argv[3])=="video");
+        a.spatial=argc>3&&string(argv[3])=="spatial";
+        a.cinema=a.spatial||(argc>3&&string(argv[3])=="cinema");
+        a.video|=a.cinema;
         a.trace=argc>3&&string(argv[3])=="trace";
+        a.meter=argc>3&&string(argv[3])=="meter";
+        if(a.meter)cout<<"stroke,label,ms,x,y,pressure,yaw,tilt,roll,contact,fibers,net_paint,speed\n";
         a.record=argc>3&&string(argv[3])=="record";
         if(argc>4)a.choose(argv[4]);
+#ifdef CANVAS_3B
+        bool study=false;
+#ifdef OIL_STATION
+        study=argc>3&&string(argv[3])=="study";
+        Session session;
+        istringstream trial;
+        if(study&&!next_trial(a,trial))return 0;
+#endif
+        if(w!=1000||string(paint.name)!="oil"||!(study||a.spatial||a.trace||a.meter))
+            throw runtime_error("canvas-paint requires 1000, oil and spatial|meter|trace");
+#endif
+        if(argc>5){
+            a.motion=fopen(argv[5],"wx");
+            if(!a.motion)throw runtime_error("motion CSV must be a new file");
+            fputs("frame,stroke,air,ms,step,goal_x,goal_y,elbow_x,elbow_y,shoulder_rad,wrist_x,wrist_y,elbow_rad,pinch_x,pinch_y,wrist_rad,grip_x,grip_y,finger_rad,tip_x,tip_y,lag,active,count,flex,wet\n",a.motion);
+        }
         bool started=false;
         Settings brush;
         string row;
-        while(getline(cin,row)){
+#ifdef OIL_STATION
+        istream &source=study?static_cast<istream&>(trial):cin;
+#else
+        istream &source=cin;
+#endif
+        while(getline(source,row)){
             line++;
             stringstream ss(row);
             string cmd;
             if(!(ss>>cmd)||cmd[0]=='#')continue;
+            if(a.gesture.ms){
+                if(cmd=="at")a.gesture.append(ss);
+                else if(cmd=="end" && (ss>>ws).eof())a.finishGesture(brush);
+                else throw runtime_error("expected at or end");
+                continue;
+            }
+#ifdef CANVAS_3B
+#ifdef OIL_STATION
+            if(!study&&cmd=="preview"){session.branch(a,source);continue;}
+            if(!study&&cmd=="look"){session.look(a,ss);continue;}
+            if(study&&cmd=="observe"){sample_window(a);continue;}
+#endif
+            if(cmd=="oil_solver"){
+                int hz;string extra;
+                if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
+                   (hz!=1000&&hz!=2000&&hz!=4000))
+                    throw runtime_error("oil_solver 1000|2000|4000 before ground preparation");
+                a.detail.sub=hz/1000;
+                a.detail.mesh.physical=true;
+                continue;
+            }
+            if(cmd=="surface3d"){
+                string extra;
+                if(!a.detail.sub||started||ss>>extra)
+                    throw runtime_error("surface3d requires oil_solver before the first action");
+                a.liquid.enabled=true;continue;
+            }
+            if(cmd=="lift_mm"){
+                string extra;
+                if(!a.detail.sub||!(ss>>a.liftMM)||ss>>extra||a.liftMM<0||a.liftMM>30)
+                    throw runtime_error("lift_mm 0..30");
+                continue;
+            }
+            if(cmd=="recipe"){
+                string extra;Binder b;
+                if(!a.detail.sub||!(ss>>b.body>>b.solid>>b.structure)||ss>>extra||
+                   min({b.body,b.solid,b.structure})<0||max({b.body,b.solid,b.structure})>1)
+                    throw runtime_error("recipe body pigment_fraction structure (0..1)");
+                a.detail.recipe=b;continue;
+            }
+            if(cmd=="prime"||cmd=="coat"){
+                if(started)throw runtime_error("prepare canvas before painting");
+                a.detail.prepare(cmd,ss,a.input);continue;
+            }
+            if(cmd=="support"){
+                string kind,tail;int density;
+                if(started||a.detail.mesh.ready||!(ss>>kind>>density)||ss>>tail||
+                   (density!=4&&density!=8&&density!=16&&density!=32))
+                   throw runtime_error("begin with support rigid|tight|loose 4|8|16|32");
+                a.cloth.set(kind);a.detail.density=density;continue;
+            }
+            if(cmd=="handle"||cmd=="paint"||cmd=="rest"||cmd=="@"||
+               (cmd=="gesture"&&(!a.tool||a.tool->pad()||a.tool->shape.empty())))
+                throw runtime_error("use named fiber brushes, timed gestures and wait_ms");
+#endif
+            if(cmd=="motor"){
+                string mode,tail;
+                if(!(ss>>mode)||ss>>tail)throw runtime_error("motor off|normal|loose|firm");
+                int id=mode=="normal"?1:mode=="loose"?2:mode=="firm"?3:mode=="off"?0:-1;
+                if(id<0)throw runtime_error("unknown motor mode");
+                if(!id)a.arm=Arm{};
+                a.arm.mode=id;continue;
+            }
+            if(cmd=="tool"){a.selectTool(ss);continue;}
+            if(cmd=="side_dip"||cmd=="wipe"||cmd=="rinse"||cmd=="dip"||cmd=="stir"){
+                a.service(cmd,ss);continue;
+            }
             if(cmd=="paint"){string name;ss>>name;a.choose(name);continue;}
+            if(cmd=="handle"&&a.tool)throw runtime_error("use tool off first");
             if(cmd=="handle"){a.poseStroke(ss,brush);continue;}
             if(cmd=="water"){if(!(ss>>a.waterDose)||a.waterDose<0||a.waterDose>2)throw runtime_error("water 0..2");continue;}
             if(cmd=="fibers"){if(!(ss>>a.forced)||a.forced<0||a.forced>4096)throw runtime_error("fibers 0..4096");continue;}
-            if(!started){a.show(10);started=true;}
+            if(!started){
+#ifdef CANVAS_3B
+                a.detail.mesh.prepare();
+#endif
+                a.show(10);started=true;
+            }
+            if(cmd=="status"&&argc>3&&string(argv[3])=="pipe"){a.describe();continue;}
             if(cmd=="snapshot"&&argc>3&&string(argv[3])=="pipe"){
                 a.render();fwrite(a.bytes.data(),1,a.bytes.size(),stdout);fflush(stdout);continue;
             }
-            if(cmd[0]=='!'){a.tempo=stof(cmd.substr(1));continue;}
+            if(cmd=="gesture"){a.gesture.begin(ss);continue;}
+            if(cmd=="wait_ms"){
+                int ms;
+                string tail;
+                if(!(ss>>ms)||ss>>tail||ms<0||ms>30000)throw runtime_error("invalid wait_ms");
+                a.clock+=ms*.001f;
+#ifdef CANVAS_3B
+                a.idle(ms);
+#else
+                a.advanceVideo(ms);
+#endif
+                continue;
+            }
+            if(cmd[0]=='!'){
+                a.tempo=stof(cmd.substr(1));
+                if(!(a.tempo>0 && a.tempo<=100))throw runtime_error("invalid tempo");
+                continue;
+            }
             if(cmd[0]=='@'){a.show(stoi(cmd.substr(1)));continue;}
             if(cmd=="rest"){float t;if(!(ss>>t)||t<0)throw runtime_error("invalid rest");a.clock+=t;continue;}
             if(cmd=="medium"){
@@ -354,6 +552,10 @@ int main(int argc,char**argv){
                     throw runtime_error("invalid brush");
                 continue;
             }
+#ifdef CANVAS_3B
+            throw runtime_error("expected a timed gesture on the canvas");
+#endif
+            if(a.tool)throw runtime_error("use tool off before legacy strokes");
             V c;
             if(cmd=="mix"){
                 string left,right;float f;
@@ -371,6 +573,12 @@ int main(int argc,char**argv){
             if(pts.size()<2)throw runtime_error("missing control points");
             a.stroke(c,opacity/100,pts,brush);
         }
+#ifdef OIL_STATION
+        if(session.preview)_exit(1);
+#endif
+        if(a.gesture.ms)throw runtime_error("unterminated gesture");
+        if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
         a.show(60);a.save(argv[2]);a.audit();
+        return 0;
     }catch(exception &e){cerr<<"Line "<<line<<" - "<<e.what()<<'\n';return 1;}
 }
