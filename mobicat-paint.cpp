@@ -54,6 +54,7 @@ struct Settings {
     float load=1,pickup=.32,flex=1,roll=0,tilt=.25,spread=.17,pressure=1;
 };
 #include "fibers.h"
+#include "gesture.h"
 struct Box{
     int l=10000,u=10000,r=-1,d=-1;
     void add(int x,int y){
@@ -62,6 +63,22 @@ struct Box{
 };
 struct Studio {
     Medium medium;
+    Gesture gesture;
+    bool meter=false;
+    void finishGesture(Settings s){
+        if(gesture.keys.size()<2 || gesture.keys.back().t!=100)
+            throw runtime_error("gesture needs keys from 0 to 100 percent");
+        ++number;
+        dab=Box{};
+        simulate({},gesture.diameter*scale,0,s,gesture.color,gesture.alpha);
+        settle();
+        gesture.ms=0;
+    }
+    void advanceVideo(int ms){
+        elapsed+=ms*.024*tempo;
+        int n=int(elapsed+1e-9);
+        if(n>0){show(n);elapsed-=n;}
+    }
     int maxFibers=0,steps=0,collisions=0,hashLinks=0;
     float maxDepth=0, maxStrain=0;
     double lifted=0;
@@ -103,7 +120,8 @@ struct Studio {
     Box dab;
     double levelled=0,exchanged=0;
     int w,number=0,frames=0;
-    float scale,clock=0,elapsed=0,tempo=1;
+    float scale,clock=0,tempo=1;
+    double elapsed=0;
     bool video;
     vector<Pixel> board;
     vector<unsigned char> bytes;
@@ -232,6 +250,7 @@ struct Studio {
     void contact(Film &tip,float saturation,int x,int y,float weight,int sx,int sy,const Settings &s){
         if(weight<=.001f||x<0||y<0||x>=w||y>=w)return;
         Pixel &p=board[y*w+x];
+        if(gesture.ms && p.mark==number)age(p);
         if(p.mark!=number){
             age(p);p.mark=number;p.contact=0;
         }
@@ -319,6 +338,8 @@ int main(int argc,char**argv){
         if(w<128||w>4096)throw runtime_error("width must be 128..4096");
         Studio a(w,argc>3&&string(argv[3])=="video");
         a.trace=argc>3&&string(argv[3])=="trace";
+        a.meter=argc>3&&string(argv[3])=="meter";
+        if(a.meter)cout<<"stroke,label,ms,x,y,pressure,yaw,tilt,roll,contact,fibers,net_paint,speed\n";
         a.record=argc>3&&string(argv[3])=="record";
         if(argc>4)a.choose(argv[4]);
         bool started=false;
@@ -329,6 +350,12 @@ int main(int argc,char**argv){
             stringstream ss(row);
             string cmd;
             if(!(ss>>cmd)||cmd[0]=='#')continue;
+            if(a.gesture.ms){
+                if(cmd=="at")a.gesture.append(ss);
+                else if(cmd=="end" && (ss>>ws).eof())a.finishGesture(brush);
+                else throw runtime_error("expected at or end");
+                continue;
+            }
             if(cmd=="paint"){string name;ss>>name;a.choose(name);continue;}
             if(cmd=="handle"){a.poseStroke(ss,brush);continue;}
             if(cmd=="water"){if(!(ss>>a.waterDose)||a.waterDose<0||a.waterDose>2)throw runtime_error("water 0..2");continue;}
@@ -337,7 +364,20 @@ int main(int argc,char**argv){
             if(cmd=="snapshot"&&argc>3&&string(argv[3])=="pipe"){
                 a.render();fwrite(a.bytes.data(),1,a.bytes.size(),stdout);fflush(stdout);continue;
             }
-            if(cmd[0]=='!'){a.tempo=stof(cmd.substr(1));continue;}
+            if(cmd=="gesture"){a.gesture.begin(ss);continue;}
+            if(cmd=="wait_ms"){
+                int ms;
+                string tail;
+                if(!(ss>>ms)||ss>>tail||ms<0||ms>30000)throw runtime_error("invalid wait_ms");
+                a.clock+=ms*.001f;
+                a.advanceVideo(ms);
+                continue;
+            }
+            if(cmd[0]=='!'){
+                a.tempo=stof(cmd.substr(1));
+                if(!(a.tempo>0 && a.tempo<=100))throw runtime_error("invalid tempo");
+                continue;
+            }
             if(cmd[0]=='@'){a.show(stoi(cmd.substr(1)));continue;}
             if(cmd=="rest"){float t;if(!(ss>>t)||t<0)throw runtime_error("invalid rest");a.clock+=t;continue;}
             if(cmd=="medium"){
@@ -371,6 +411,7 @@ int main(int argc,char**argv){
             if(pts.size()<2)throw runtime_error("missing control points");
             a.stroke(c,opacity/100,pts,brush);
         }
+        if(a.gesture.ms)throw runtime_error("unterminated gesture");
         a.show(60);a.save(argv[2]);a.audit();
     }catch(exception &e){cerr<<"Line "<<line<<" - "<<e.what()<<'\n';return 1;}
 }

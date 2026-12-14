@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Timed gestures and speed test](TIMING.md) · Try the 1 kHz brush solver, record pointer timing or replay the 637-stroke study.
+
 **A physically simulated digital painting engine.**
 
 The Mobicat Paint Engine runs on the CPU with an eight-segment fiber brush, four paint formulations and a local studio. The folder includes two authored scores for the sleeping cat and an explicit 3D handle motion. No photo, guide image or target-matching pass enters the renderer.
@@ -12,7 +14,7 @@ The renderer needs a C++17 compiler and Make. The local studio also needs Python
 
 ```sh
 sudo apt install git build-essential python3
-git clone https://github.com/shaarmander/mobicat-paint.git
+git clone -b milestone-1-timed-gestures https://github.com/shaarmander/mobicat-paint.git
 cd mobicat-paint
 make studio
 ```

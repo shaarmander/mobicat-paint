@@ -5,6 +5,9 @@
         return min(width*.034f,.052f*scale*pixel.top())+min(.03f*scale,width*.006f)*pixel.tooth;
     }
     void simulate(const vector<V>& path,float width,float length,Settings s,V color,float alpha){
+        const bool timed=gesture.ms>0;
+        const float startTime=clock;
+        const double initialNet=spent-taken;
         float span=max(width,1.f);
         int count=forced?forced:clamp(int(2.28f*span)+4,12,2400);
         maxFibers=max(maxFibers,count);
@@ -43,50 +46,69 @@
         for(size_t k=1;k<path.size();k++)arc[k]=arc[k-1]+(path[k]-path[k-1]).length();
         int ticks=max(12,int(length/min(2.45f,.85f+.019f*span))+1);
         if(!poses.empty())ticks=40*(poses.size()-1);
+        if(timed)ticks=gesture.ms;
         float ds=length/ticks;
-        V direction=path[1]-path[0];direction.z=0;
+        V direction=timed?V{1,0,0}:path[1]-path[0];direction.z=0;
         direction=direction/max(.0001f,direction.length());
         int at=1;
         float smooth=.5f;
         V lastHandle;
         for(int k=0;k<=ticks;k++){
-            float travel=k*ds;
-            while(at+1<int(path.size())&&arc[at]<travel)at++;
-            V p=mix(path[at-1],path[at],sat((travel-arc[at-1])/max(.00001f,arc[at]-arc[at-1])));
-            V tangent=path[min(at+3,int(path.size()-1))]-path[max(0,at-3)];
-            tangent.z=0;tangent=tangent/max(.0001f,tangent.length());
-            direction=mix(direction,tangent,1/(1+.051f*span*s.flex/ds));
-            if(direction.length()<.0001f)direction={1,0,0};
-            direction=direction/direction.length();
-            V normal={-direction.y,direction.x,0};
-            float fade=sat(min(travel,length-travel)/max(.01f,medium.lift*min(length*.22f,.22f*span)));
-            float ratio=sat(p.z/span);
-            float plunge=clamp((.068f+.932f*ratio*ratio)*s.pressure,0.f,1.36f);
-            float target=-.065f+(plunge+.065f)*fade;
-            smooth=k?smooth+.63f*(target-smooth):target;
-            V axis=direction*(-lean)+V{0,0,-vertical};
-            V handle=V{p.x,p.y,0}-axis*L+V{0,0,-maxPush*smooth};
-            if(!poses.empty()){
-                // Equal-duration handle keys, in canvas coordinates and degrees.
-                int seg=min(k/40,int(poses.size())-2);
-                float t=(k-seg*40)/40.f;
-                auto key=[&](int i){return poses[clamp(i,0,int(poses.size()-1))];};
-                auto a=key(seg-1),b=key(seg),c=key(seg+1),d=key(seg+2);
-                auto spline=[&](auto p0,auto p1,auto p2,auto p3){
-                    float u=t*t,v=u*t;
-                    return p0*(-.5f*t+u-.5f*v)+p1*(1.f-2.5f*u+1.5f*v)+
-                        p2*(.5f*t+2.f*u-1.5f*v)+p3*(.5f*v-.5f*u);
-                };
-                constexpr float R=.01745329252f;
-                handle=spline(a.root,b.root,c.root,d.root);
-                float yaw=R*spline(a.yaw,b.yaw,c.yaw,d.yaw);
-                float tilt=R*spline(a.tilt,b.tilt,c.tilt,d.tilt);
-                float roll=R*spline(a.roll,b.roll,c.roll,d.roll);
-                sr=sinf(roll);cr=cosf(roll);
-                direction={cosf(yaw),sinf(yaw),0};normal={-direction.y,direction.x,0};
+            V normal,axis,handle;
+            Gesture::Key key{};
+            if(timed){
+                // A 1 kHz clock independent of path length and playback speed.
+                clock=startTime+k*.001f;
+                key=gesture.sample(k);
+                constexpr float rad=.01745329252f;
+                float yaw=key.yaw*rad, tilt=key.tilt*rad;
+                cr=cosf(key.roll*rad);sr=sinf(key.roll*rad);
+                direction={cosf(yaw),sinf(yaw),0};
+                normal={-direction.y,direction.x,0};
                 axis=direction*(-sinf(tilt))+V{0,0,-cosf(tilt)};
-                ds=max(.4f,(handle-lastHandle).norm());
-                if(handle.z<L*.31f)throw runtime_error("ferrule through board");
+                // XY describes the unbent tip. Pressure commands ferrule depth.
+                float depth=key.push*1.25f-.14f;
+                handle=V{key.x*scale,key.y*scale,-depth*maxPush}-axis*L;
+                ds=k?(handle-lastHandle).norm():0;
+            }else{
+                float travel=k*ds;
+                while(at+1<int(path.size())&&arc[at]<travel)at++;
+                V p=mix(path[at-1],path[at],sat((travel-arc[at-1])/max(.00001f,arc[at]-arc[at-1])));
+                V tangent=path[min(at+3,int(path.size()-1))]-path[max(0,at-3)];
+                tangent.z=0;tangent=tangent/max(.0001f,tangent.length());
+                direction=mix(direction,tangent,1/(1+.051f*span*s.flex/ds));
+                if(direction.length()<.0001f)direction={1,0,0};
+                direction=direction/direction.length();
+                normal={-direction.y,direction.x,0};
+                float fade=sat(min(travel,length-travel)/max(.01f,medium.lift*min(length*.22f,.22f*span)));
+                float ratio=sat(p.z/span);
+                float plunge=clamp((.068f+.932f*ratio*ratio)*s.pressure,0.f,1.36f);
+                float target=-.065f+(plunge+.065f)*fade;
+                smooth=k?smooth+.63f*(target-smooth):target;
+                axis=direction*(-lean)+V{0,0,-vertical};
+                handle=V{p.x,p.y,0}-axis*L+V{0,0,-maxPush*smooth};
+                if(!poses.empty()){
+                    // Equal-duration handle keys, in canvas coordinates and degrees.
+                    int seg=min(k/40,int(poses.size())-2);
+                    float t=(k-seg*40)/40.f;
+                    auto key=[&](int i){return poses[clamp(i,0,int(poses.size()-1))];};
+                    auto a=key(seg-1),b=key(seg),c=key(seg+1),d=key(seg+2);
+                    auto spline=[&](auto p0,auto p1,auto p2,auto p3){
+                        float u=t*t,v=u*t;
+                        return p0*(-.5f*t+u-.5f*v)+p1*(1.f-2.5f*u+1.5f*v)+
+                            p2*(.5f*t+2.f*u-1.5f*v)+p3*(.5f*v-.5f*u);
+                    };
+                    constexpr float R=.01745329252f;
+                    handle=spline(a.root,b.root,c.root,d.root);
+                    float yaw=R*spline(a.yaw,b.yaw,c.yaw,d.yaw);
+                    float tilt=R*spline(a.tilt,b.tilt,c.tilt,d.tilt);
+                    float roll=R*spline(a.roll,b.roll,c.roll,d.roll);
+                    sr=sinf(roll);cr=cosf(roll);
+                    direction={cosf(yaw),sinf(yaw),0};normal={-direction.y,direction.x,0};
+                    axis=direction*(-sinf(tilt))+V{0,0,-cosf(tilt)};
+                    ds=max(.4f,(handle-lastHandle).norm());
+                    if(handle.z<L*.31f)throw runtime_error("ferrule through board");
+                }
             }
             V delta=k?handle-lastHandle:V{};
             lastHandle=handle;
@@ -167,7 +189,10 @@
                     float force=1-expf(-load[j]/(.021f*L));
                     float strength=alpha*(span/count)*2.50f*force*b.grip;
                     V move=b.x[j]-b.old[j];
-                    float sweep=max(.22f,min(1.45f*ds,move.length()));
+                    float swept=min(1.45f*ds,move.length());
+                    // Sliding transfer plus pressure-dependent contact over time.
+                    // One step = 1 ms, with a reference wicking rate in board units/s.
+                    float sweep=timed ? .22f*swept+.78f*640.f*scale*.001f : max(.22f,swept);
                     int samples=1+int(move.length()/.87f);
                     int sx=roundf(normal.x*(side<0?-1:1)),sy=roundf(normal.y*(side<0?-1:1));
                     for(int m=1;m<=samples;m++){
@@ -195,7 +220,11 @@
                 }
             }
             steps++;
-            if(record&&!poses.empty()&&k%2==0){
+            if(timed && meter)
+                printf("%d,%s,%d,%.4f,%.4f,%.5f,%.4f,%.4f,%.4f,%d,%d,%.6f,%.3f\n",
+                    number,gesture.name.c_str(),k,key.x,key.y,key.push,key.yaw,key.tilt,key.roll,
+                    active,count,spent-taken-initialNet,1000*ds/scale);
+            if(record&&(timed||!poses.empty())&&k%2==0){
                 render();
                 float info[]={float(w),float(count),float(active),float(k),float(ticks),span,
                     handle.x,handle.y,handle.z,axis.x,axis.y,axis.z,cr,sr};
@@ -214,8 +243,12 @@
                     printf("\n");
                 }
             }
-            elapsed+=duration/(ticks+1);
-            if(elapsed>=1){show();elapsed-=1;}
+            if(timed){
+                if(k)advanceVideo(1);
+            }else{
+                elapsed=float(elapsed)+duration/(ticks+1);
+                if(elapsed>=1){show();elapsed-=1;}
+            }
         }
         for(auto &b:hairs)for(auto &f:b.paintAt)remaining+=f.h;
     }
