@@ -77,12 +77,12 @@ def sequence(frames, packed, canvas):
     ]
     for lo, hi, code, title, copy in groups:
         if lo == 2:
-            for j, title, copy in [
+            for j, action, detail in [
                 (20, "Wipe the blade", "The oil left on the knife transfers to a folded cloth."),
                 (21, "Pick up the mixture", "The filbert lifts 0.38 µL, then pulls a test stroke."),
             ]:
                 for frame in sorted(frames.glob(f"{j:02}-*.jpg")):
-                    yield card(Image.open(frame), "01   /   PALETTE", title, copy), 0.33
+                    yield card(Image.open(frame), "01   /   PALETTE", action, detail), 0.33
             for i, raw in enumerate(clip(packed)):
                 if i < 76:
                     a, b = (
