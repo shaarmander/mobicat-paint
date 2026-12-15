@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sunbeam · Mobicat Paint</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1e1c1b;color:#fff8e8;font:14px system-ui}canvas{width:100vw;height:100dvh;display:block;touch-action:none}
+header,footer{position:absolute;z-index:2;left:50%;transform:translateX(-50%);width:min(94%,760px);border-radius:13px;background:#191a19ec;padding:12px 18px}
+header{top:3%;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+b{font:24px Georgia}span{color:#edc792;text-transform:uppercase;letter-spacing:1px;font-size:11px}footer{bottom:3%}
+nav{display:flex;gap:9px;align-items:center}button,select{background:#3c3b38;border:0;padding:9px;color:inherit;border-radius:7px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffd899;color:#ffd899}#run{background:#f5c384;color:#151719;width:70px}#seek{width:100%;accent-color:#edba76;margin:5px 0 14px}#count{margin-left:auto;font-variant-numeric:tabular-nums}
+small{display:block;text-align:center;color:#e2d6c5;margin-top:9px}body.clean header,body.clean footer{display:none}
+@media(max-width:530px){header,footer{padding:10px}button,select{font-size:12px;padding:9px 5px}select{max-width:68px}nav{flex-wrap:wrap;gap:5px}#run{width:51px}#count{font-size:12px}}
+</style></head><body>
+<canvas id="stage"></canvas>
+<header><b>Sunbeam</b><span>Mobicat Paint &nbsp;/&nbsp; 08</span></header>
+<footer><input id="seek" type="range" min="0" max="1" step=".01" value="1" aria-label="Stroke">
+<nav><button id="run">Play</button><button id="back">Restart</button><button id="home">View</button><button id="grip" aria-pressed="false">Grip</button><button id="texture" aria-pressed="false">Relief ×1</button>
+<select id="speed" aria-label="Playback speed"><option value=".6">Slow</option><option value="3">Study</option><option value="14" selected>Fast</option></select><output id="count"></output></nav>
+<small><span id="label">Loading</span> &nbsp; · &nbsp; Drag to orbit &nbsp; · &nbsp; Pinch or scroll to zoom</small></footer>
+<script>if(location.search.includes('film'))document.body.className='clean'</script>
+<script id="take" type="application/json">DATA_HERE</script>
+<script>BUNDLE_HERE</script></body></html>

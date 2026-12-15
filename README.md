@@ -1,5 +1,13 @@
 # Mobicat Paint
 
+[Milestones 9–12 · Three oil studies](STUDIO12.md) · Reproduce Nocturne, Citrus and After Rain. Run the force-driven brush, inspect wet paint, replay the robot and test the RTX 5080 kernels.
+
+[Milestones 5.2–8 · Sunbeam](STUDIO8.md) · Paint two oil studies, replay the hand and tools in a browser, and measure dense brush contact. Includes CPU builds and experimental RTX 5080 kernels.
+
+[Milestone 5.1 · How a brush shares a load](COUPLING.md) · Push one hair, see how far the seventh moves, and measure contact in four paired oil strokes.
+
+[Milestone 5 · Inside an oil brush](MILESTONE5.md) · Run the packed oil brushes, compare measured strokes, render *Poppies* and test the experimental RTX 5080 contact backend.
+
 [Milestone 4 · An oil painter with feedback](MILESTONE4.md) · Try strokes on copies of the wet canvas, compare the results, and carry a lesson from a seascape into a cat portrait. Includes reproducible 3D films.
 
 [4A and 4B · Learning the brush](PRACTICE.md) · Use the calibrated oil brushes, run the 16 paired tests and film the new sleeping cat sketch.

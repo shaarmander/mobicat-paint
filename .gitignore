@@ -19,3 +19,14 @@ __pycache__/
 
 /*.scene
 /practice-paint
+
+/tuft-paint
+/tuft/*.cubin
+/tuft-parity
+/build/tuft*/
+/tuft-inspect
+/tuft-probe
+/studio/libstudio.so
+/studio/node_modules/
+/build/studio8/
+/build/studio12/
