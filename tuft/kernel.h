@@ -14,6 +14,42 @@ TK Vec mul(Vec a,float t){return {a.x*t,a.y*t,a.z*t};}
 TK float dot(Vec a,Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 TK float clip(float v){return fmaxf(0.f,fminf(1.f,v));}
 TK Vec unit(Vec v){return mul(v,1.f/sqrtf(fmaxf(1.e-12f,dot(v,v))));}
+// One worker walks the torque chain of one bristle. Store hinge j for
+// all hairs contiguously so simultaneous reads along a warp coalesce.
+struct Bend {
+    Vec edge,contact,force,xaxis,yaxis,tangent;
+    float compliance,bend,wet;
+};
+struct State {Vec angle,velocity;};
+TK Vec crossv(Vec a,Vec b){
+    return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
+}
+TK Vec limit(Vec v,float cap){
+    return mul(v,fminf(1.f,cap/fmaxf(sqrtf(dot(v,v)),1.e-9f)));
+}
+TK void integrate(int i,int n,const Bend* nodes,State* angles,float dt,float roll){
+    Vec moment={},force=nodes[i].force;
+    for(int j=23;j>=1;j--){
+        int id=j*n+i;
+        const auto& a=nodes[id];
+        State& s=angles[id];
+        force=add(force,a.contact);
+        moment=add(moment,crossv(a.edge,force));
+        Vec target=mul({dot(moment,a.xaxis),dot(moment,a.yaxis),dot(moment,a.tangent)},a.compliance);
+        target.z=target.z*1.6f-roll*.00014f;
+        float hz=88.f+79.f*a.bend,damp=4.f+6.f*clip(a.wet);
+        Vec v=add(s.velocity,mul(sub(limit(target,.27f),s.angle),dt*hz*hz));
+        s.velocity=limit(mul(v,1.f/(1+dt*hz*damp+dt*dt*hz*hz)),18);
+        s.angle=limit(add(s.angle,mul(s.velocity,dt)),.31f);
+        force=add(force,a.force);
+    }
+}
+#ifdef __CUDACC__
+extern "C" __global__ void rods(int n,const Bend* nodes,State* angles,float dt,float roll){
+    int i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i<n)integrate(i,n,nodes,angles,dt,roll);
+}
+#endif
 struct Link {
     Vec start,edge,prev,oldEdge;
     float radius,dr,film,wet;

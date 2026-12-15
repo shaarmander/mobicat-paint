@@ -9,6 +9,7 @@ struct Network {
         float u,v,radius;
         V normal;
     };
+    #include "adaptive.h"
     using Nodes=array<V,N+1>;
     vector<Nodes> freeShape;
     vector<Segment> segments;
@@ -135,7 +136,7 @@ struct Network {
                 push=push-drag;dragged++;shearDistance+=drag.norm();
             }
         }
-        if(sq(push)<2.5e-9f)return;
+        if(sq(push)<(adaptive&&local?2.5e-7f:2.5e-9f))return;
         worst=max(worst,depth);
         V t=unit3((a.x[j+1]-a.x[j])+(b.x[k+1]-b.x[k]));
         push=push-t*dot3(push,t);
@@ -155,6 +156,7 @@ struct Network {
         local=false;
         for(int pass=finish?sweeps-6:0;pass<(finish?sweeps:sweeps-6);pass++){
             if(pass==0||pass==5||pass==10||pass==sweeps-6||pass==sweeps-2)assemble(hair,axis,pass==0,tick>0);
+            if(adaptive&&pass==0&&tick)memory(hair,cohesion,dt);
             worst=0;
             for(int r=0;r<n;r++){
                 auto &v=rows[pass%2?n-r-1:r];
@@ -167,7 +169,7 @@ struct Network {
         // Resolve persistent pockets with shorter-range corrections.
         // Only revisit touching neighborhoods. Refresh normals when the
         // closest points move off an endpoint and onto the shaft.
-        if(worst<.003f)return;
+        if(worst<.003f&&!adaptive)return;
         active.assign(n,1);next.resize(n);
         local=true;
         for(int pass=0;pass<(finish?72:48);pass++){
@@ -199,6 +201,7 @@ struct Network {
             if(worst<.002f)break;
         }
         local=false;
+        if(adaptive)refine(hair,axis,settle,finish);
     }
     // Recompute strain from the solved centerline before paint transfer.
     static void load(Hair& b,Elastic& rod){

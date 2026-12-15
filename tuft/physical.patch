@@ -60,7 +60,7 @@
  #include "pigment-grid.h"
  #include "filaments.h"
  #include "local-oil.h"
-@@ -444,10 +446,28 @@
+@@ -444,10 +446,29 @@
              }
  #ifdef CANVAS_3B
  #ifdef OIL_STATION
@@ -82,7 +82,8 @@
 +                    a.dense.gpu.select();
 +                    if(const char *mode=getenv("MOBICAT_COUPLING")){
 +                        if(string(mode)=="previous")a.network.enabled=false;
-+                        else if(string(mode)!="on")throw runtime_error("MOBICAT_COUPLING needs on or previous");
++                        else if(string(mode)=="adaptive")a.network.adaptive=true;
++                        else if(string(mode)!="on")throw runtime_error("MOBICAT_COUPLING needs on, adaptive or previous");
 +                    }
 +                }
 +                continue;
@@ -90,7 +91,7 @@
              if(cmd=="oil_solver"){
                  int hz;string extra;
                  if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
-@@ -579,6 +599,22 @@
+@@ -579,6 +600,22 @@
          if(a.gesture.ms)throw runtime_error("unterminated gesture");
          if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
          a.show(60);a.save(argv[2]);a.audit();
@@ -124,6 +125,15 @@
  Menisci bridges;
  LocalOil liquid;
  vector<Elastic> rods3;
+@@ -10,7 +12,7 @@
+ long long multi=0;
+ int oilRods(vector<Hair> &hairs,V handle,V axis,V across,V forward,float span,
+             Settings s,float alpha,int tick,float memory){
+-    int div=detail.sub,active=0;
++    int div=packed?network.steps(detail.sub,tick):detail.sub,active=0;
+     float dt=detail.dt=.001f/div;
+     if(!tick){
+         rods3.resize(hairs.size());
 @@ -27,6 +29,11 @@
          float t=float(pass)/div;
          V root=mix(previousRoot,handle,t),T=unit3(mix(lastAxis,axis,t));
@@ -136,7 +146,7 @@
          float spin=dot3(cross3(lastAcross,across),T)*1000;
          active=0;
          for(int i=0;i<int(hairs.size());i++){
-@@ -36,17 +43,39 @@
+@@ -36,17 +43,41 @@
              rod.init(b,root,U,F,T,span,s.flex);
              rod.shape(b);
          }
@@ -146,11 +156,13 @@
 +            else bundleContact.solve(hairs,dt,medium.cohesion);
 +        }
 +        if(packed){
++            const bool sharedRods=tick&&dense.parallelRods();
++            if(sharedRods)dense.bend(hairs,rods3,bundleContact,dt,spin);
 +            if(network.enabled)network.begin(hairs);
 +            #pragma omp parallel for schedule(static) if(hairs.size()>96)
 +            for(int i=0;i<int(hairs.size());i++){
 +                auto &b=hairs[i];auto &rod=rods3[i];
-+                if(tick)rod.evolve(b,bundleContact.forces[i],dt,spin,true);
++                if(tick&&!sharedRods)rod.evolve(b,bundleContact.forces[i],dt,spin,true);
 +                rod.constrain(b,[&](V p){return surfaceAt(p);},dt);
 +                settleLinks(b,F);
 +            }
@@ -197,7 +209,7 @@
                      for(int k=0;k<steps;k++){
                          V center=mix(old,p,(k+.5f)/steps);
                          detail.paintPatch(center,patch,dose/steps,ink,s.pickup*.38f*paint.pickup,
-@@ -101,7 +137,7 @@
+@@ -101,7 +139,7 @@
              }
              for(int j=N;j>0;j--){
                  Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
@@ -206,7 +218,7 @@
                  float feed=min(src.h,-expm1f(-1100*dt*b.wick)*max(0.f,cap-dst.h));
                  dst.receive(src.k,feed,src.state);src.h-=feed;
              }
-@@ -109,8 +145,16 @@
+@@ -109,8 +147,16 @@
          detail.transport(cloth,medium);
          if(tick&&liquid.enabled)liquid.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
          else if(tick)bridges.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
@@ -224,10 +236,11 @@
              for(int j=1;j<=N;j++)
                  maxStrain=max(maxStrain,abs((b.x[j]-b.x[j-1]).norm()/b.rest-1));
          }
-@@ -121,6 +165,12 @@
+@@ -121,6 +167,13 @@
      return active;
  }
  void oilReport()const{
++    if(packed&&network.adaptive)fprintf(stderr,"ADAPTIVE stuck=%lld sliding=%lld bridges_made=%lld continued=%lld torn=%lld split_ticks=%lld polish=%lld restarts=%lld\n",network.locked,network.sliding,network.joined,network.renewed,network.torn,network.splits,network.polish,network.restarts);
 +    if(packed&&network.audit)fprintf(stderr,"EXCLUSION checks=%d paint_peak_um=%.7g settled_peak_um=%.7g\n",
 +        network.samples,network.paintPeak*250,network.finalPeak*250);
 +    if(packed&&network.enabled)fprintf(stderr,"COUPLED corrections=%lld shear_pairs=%lld shear_mm=%.8g\n",

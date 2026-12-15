@@ -43,7 +43,24 @@ int main(){
     auto cross=links[0];cross.prev.x=-.5f;cross.start.x=.5f;
     Result sweep={};interact(cross,links[24],1,24,g,sweep);
     require(sweep.swept==1 && sweep.contacts==1 && sweep.left.x<0);
+    // On one cantilever only, a unit force in +X applied at the tip
+    // should generate a +Y bending moment largest nearest its clamp.
+    int hairs=29;
+    vector<Bend> rods(hairs*24);
+    vector<State> angle(hairs*24);
+    for(auto& a:rods)a={{0,0,1},{},{},{1,0,0},{0,1,0},{0,0,1},.001f,1,0};
+    rods[2].force={1,0,0};
+    auto initial=angle;
+    for(int i=0;i<hairs;i++)integrate(i,hairs,rods.data(),angle.data(),.001f,0);
+    require(angle[2+hairs].angle.y>angle[2+2*hairs].angle.y);
+    require(angle[2+23*hairs].angle.y>0);
+    check(angle[3+hairs].angle,{});
     if(gpu.enabled()){
+        gpu.bend(hairs,rods,initial,.001f,0);
+        for(int i=0;i<24*hairs;i++){
+            check(angle[i].angle,initial[i].angle);
+            check(angle[i].velocity,initial[i].velocity);
+        }
         for(int pass=0;pass<2;pass++){
             gpu.run(g,links,boxes,offset,order,device);
             for(int i=0;i<n;i++){
@@ -52,6 +69,6 @@ int main(){
                 check(a.left,b.left);check(a.right,b.right);near(a.largest,b.largest);near(a.strength,b.strength);
             }
         }
-        cout<<"144 CPU and CUDA link results agree on two launches\n";
+        cout<<"29 rod and 144 CPU and CUDA link results agree on two launches\n";
     }else cout<<"CPU analytic tests passed\n";
 }

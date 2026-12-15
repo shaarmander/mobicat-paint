@@ -122,3 +122,35 @@ test-coupling: tuft tuft-probe tuft-inspect
 coupling-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft) tuft-probe tuft-inspect
 	MOBICAT_BACKEND=$(BACKEND) python3 -m tuft.comparison $(CONTACT_DIR) --run --audit --shoot blue wide filbert
 	python3 -m tuft.contact_movie $(CONTACT_DIR) $(CONTACT_DIR)/films
+
+.PHONY: studio8 studio8-cuda test-studio8
+studio8: tuft studio/libstudio.so
+studio/libstudio.so: studio/engine.h studio/engine.cpp tuft/kernel.h tuft/device.h
+	$(CXX) $(CXXFLAGS) -ffp-contract=off -fPIC -shared -fopenmp studio/engine.cpp -ldl -o $@
+studio8-cuda: studio8 tuft-cuda
+test-studio8: studio8
+	python3 -m unittest studio.test_studio
+
+.PHONY: test-studio8-cuda
+test-studio8-cuda: studio8-cuda
+	python3 -m studio.device_check
+
+STUDIO_DIR ?= build/studio8
+.PHONY: studio8-art studio8-viewer studio8-audit studio8-film
+studio8-art: studio8
+	python3 -m studio.sunbeam $(STUDIO_DIR)/study --side 2048 --movie 1040
+	python3 -m studio.compose $(STUDIO_DIR)/study $(STUDIO_DIR)/study/Honey.json
+
+studio8-viewer: studio8-art
+	python3 -m studio.bundle $(STUDIO_DIR)/study $(STUDIO_DIR)/Sunbeam.html
+	python3 -m studio.verify_view $(STUDIO_DIR)/Sunbeam.html
+
+studio8-audit: studio8-art tuft-inspect
+	python3 -m studio.audit $(STUDIO_DIR) $(STUDIO_DIR)/Studio-audit.json --run
+
+studio8-film: studio8-viewer
+	@mkdir -p $(STUDIO_DIR)/adaptive
+	MOBICAT_COUPLING=adaptive MOBICAT_AUDIT_CONTACTS=1 python3 -m tuft.strokes $(STUDIO_DIR)/adaptive filbert
+	python3 -m tuft.camera $(STUDIO_DIR)/adaptive filbert-new
+	python3 -m studio.take $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/frames
+	python3 -m studio.movie $(STUDIO_DIR)/frames $(STUDIO_DIR)/adaptive/filbert-new.mp4 $(STUDIO_DIR)/study/Sunbeam.png $(STUDIO_DIR)

@@ -18,6 +18,32 @@ struct Bundle {
     long long moves=0,linksSolved=0,wetPairs=0,repulsions=0,crossings=0;
     double moved=0;
     float penetration=0;
+    vector<Bend> nodes;
+    vector<State> angles;
+    // The optional CPU invocation exercises the exact GPU layout and
+    // arithmetic against Elastic::evolve without a CUDA driver.
+    bool parallelRods()const{return gpu.enabled()||getenv("MOBICAT_TEST_RODS");}
+    void bend(vector<Hair>& hairs,const vector<Elastic>& rods,const FiberContacts& contact,float dt,float spin){
+        int n=hairs.size();
+        nodes.resize(n*N);angles.resize(n*N);
+        for(int i=0;i<n;i++){
+            auto& b=hairs[i];auto& r=rods[i];
+            const auto& forces=contact.forces[i];
+            nodes[i].force=vec(forces[N]);
+            for(int j=1;j<N;j++){
+                int k=j*n+i;
+                nodes[k]={vec(b.x[j+1]-b.x[j]),vec(b.friction[j+1]),vec(forces[j]),
+                         vec(r.xaxis[j]),vec(r.yaxis[j]),vec(r.tangent[j]),r.compliance[j],b.bend[j],
+                         b.paintAt[j].h/(.045f*b.initial+.00001f)};
+                angles[k]={vec(b.turn[j]),vec(b.angular[j])};
+            }
+        }
+        if(gpu.enabled())gpu.bend(n,nodes,angles,dt,spin);
+        else for(int i=0;i<n;i++)integrate(i,n,nodes.data(),angles.data(),dt,spin);
+        for(int i=0;i<n;i++)for(int j=1;j<N;j++){
+            auto& s=angles[j*n+i];hairs[i].turn[j]=toV(s.angle);hairs[i].angular[j]=toV(s.velocity);
+        }
+    }
     void prepare(const vector<Hair>& hairs,float dt,float cohesion){
         int n=int(hairs.size())*N;
         links.resize(n);boxes.resize(n);order.resize(n);results.resize(n);index.resize(n);

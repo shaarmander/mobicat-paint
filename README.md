@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Milestones 5.2–8 · Sunbeam](STUDIO8.md) · Paint two oil studies, replay the hand and tools in a browser, and measure dense brush contact. Includes CPU builds and experimental RTX 5080 kernels.
+
 [Milestone 5.1 · How a brush shares a load](COUPLING.md) · Push one hair, see how far the seventh moves, and measure contact in four paired oil strokes.
 
 [Milestone 5 · Inside an oil brush](MILESTONE5.md) · Run the packed oil brushes, compare measured strokes, render *Poppies* and test the experimental RTX 5080 contact backend.

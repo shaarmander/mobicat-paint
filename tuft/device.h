@@ -6,8 +6,8 @@ struct Device {
     using Ptr=unsigned long long;
     using Handle=void*;
     Handle driver=nullptr,context=nullptr,module=nullptr,function=nullptr;
-    Ptr mem[5]={};
-    size_t bytes[5]={};
+    Ptr mem[7]={};
+    size_t bytes[7]={};
     bool active=false;
     bool enabled()const{return active;}
     template<typename... A> void call(const char* name,A... args){
@@ -38,6 +38,15 @@ struct Device {
             mem[id]=0;bytes[id]=n+n/3;call("cuMemAlloc_v2",&mem[id],bytes[id]);
         }
         if(upload)call("cuMemcpyHtoD_v2",mem[id],static_cast<const void*>(v.data()),n);
+    }
+    Handle rodFunction=nullptr;
+    void bend(int n,const vector<Bend>& nodes,vector<State>& angles,float dt,float roll){
+        if(!rodFunction)call("cuModuleGetFunction",&rodFunction,module,"rods");
+        buffer(5,nodes);buffer(6,angles);
+        void* params[]={&n,&mem[5],&mem[6],&dt,&roll};
+        call("cuLaunchKernel",rodFunction,unsigned((n+127)/128),1u,1u,128u,1u,1u,0u,
+             Handle(nullptr),static_cast<void**>(params),static_cast<void**>(nullptr));
+        call("cuMemcpyDtoH_v2",static_cast<void*>(angles.data()),mem[6],angles.size()*sizeof(State));
     }
     void run(Grid g,const vector<Link>& links,const vector<Box>& bounds,const vector<int>& offsets,
              const vector<int>& order,vector<Result>& results){

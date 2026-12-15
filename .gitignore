@@ -26,3 +26,6 @@ __pycache__/
 /build/tuft*/
 /tuft-inspect
 /tuft-probe
+/studio/libstudio.so
+/studio/node_modules/
+/build/studio8/
