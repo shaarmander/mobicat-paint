@@ -31,6 +31,23 @@ CUTS = [
 ]
 
 
+# Stroke-following shots use a moving point at the grip. The parameters
+# are framing height, orbit and elevation in degrees.
+HAND = {
+    1: ((1010, 12, 35), (845, -11, 28)),
+    2: ((814, 12, 22), (729, -18, 33)),
+    4: ((1008, 20, 35), (897, 3, 28)),
+    6: ((886, -12, 24), (797, -25, 32)),
+    8: ((834, 29, 23), (918, -4, 26)),
+    10: ((740, -17, 24), (646, -7, 33)),
+    13: ((946, 71, 18), (832, 36, 24)),
+    15: ((717, -26, 20), (685, 6, 24)),
+    17: ((790, 18, 26), (768, -13, 26)),
+    20: ((900, 26, 27), (836, 12, 23)),
+    21: ((914, -12, 34), (774, -25, 29)),
+}
+
+
 def capture(url, folder):
     folder.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
@@ -43,6 +60,8 @@ def capture(url, folder):
                 (64, 713, 713, [-115, 41, 269, 9, 59], [32, 15, 298, -6, 62]),
             ]
         ):
+            if j in HAND:
+                k, l = HAND[j]
             if j == 22:
                 p.evaluate("window.relight(true)")
             for i in range(n):
@@ -53,6 +72,8 @@ def capture(url, folder):
                 v = t * t * (3 - 2 * t)
                 when = a + (b - a) * (v if b - a < 1 else t)
                 cam = [x + (y - x) * v for x, y in zip(k, l)]
+                if j in HAND:
+                    cam = [None, None, *cam]
                 shot(p, when, cam).save(path, quality=97, subsampling=0)
             print("Cut", j, flush=True)
         p.context.browser.close()

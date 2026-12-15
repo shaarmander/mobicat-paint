@@ -14,6 +14,14 @@ def verify(url):
         p.on("pageerror", lambda error: errors.append(str(error)))
         p.context.set_offline(True)
         p.wait_for_function("document.getElementById('label').textContent==='Finished oil'")
+        p.click("#grip")
+        p.wait_for_function("document.getElementById('label').textContent==='liner'")
+        assert p.locator("#grip").get_attribute("aria-pressed") == "true"
+        p.click("#run")
+        p.wait_for_function("Number(document.getElementById('seek').value)>695.54")
+        p.click("#run")
+        p.click("#home")
+        assert p.locator("#grip").get_attribute("aria-pressed") == "false"
         p.click("#back")
         p.wait_for_function("document.getElementById('label').textContent==='knife'")
         assert p.locator("#count").inner_text() == "Palette"

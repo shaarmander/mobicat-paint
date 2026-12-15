@@ -1,3 +1,4 @@
+import {mountHand} from './grip.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -23,8 +24,7 @@ world.add(sun,new T.HemisphereLight(0xfff8ef,0xb8c7df,1.53));
 const rim=new T.DirectionalLight(0xbedcff,.77);rim.position.set(1030,550,270);world.add(rim);
 function mat(color,extra={}){return new T.MeshPhongMaterial({color,shininess:24,specular:0x161518,...extra})}
 const metal=mat(0xa39f92,{shininess:70,specular:0xb9b5b1}),gold=mat(0xb9813a,{shininess:55,specular:0xad8a51}),
-  dark=mat(0x232c31),teal=mat(0x165358),ox=mat(0x87342b),body=mat(0xc37b42),bone=mat(0xe7ab6b),
-  digit=mat(0xdda064),cut=mat(0x905431),cloth=mat(0x162737,{shininess:4,specular:0x080908});
+  dark=mat(0x232c31),teal=mat(0x165358),ox=mat(0x87342b),cut=mat(0x905431);
 function mesh(g,m,p=world,cast=true){
  const o=new T.Mesh(g,m);o.castShadow=cast;o.receiveShadow=true;p.add(o);return o
 }
@@ -145,41 +145,7 @@ const socket=cyl(handle,V(),V(0,0,78),23,16,metal,32);
 hoop(78,17,5,cut);
 const blade=group(rig);let steel=box(blade,V(0,0,-45),[53,4,92],metal,2);
 const pad=box(rig,V(0,0,-34),[65,45,56],mat(0xbfaf9d),17);
-const axis=V(0,0,1);
-// Wooden right hand. Local Z runs along the handle. Fingers have independent
-// three-link chains and brass pins. The wrist pivots inside the cuff.
-const palm=group(hand);palm.position.set(100,-52,188);
-oval(palm,V(),[79,54,111],body).rotation.y=.34;
-oval(palm,V(-22,-13,-31),[57,48,71],digit);
-const wrist=group(hand);wrist.position.set(152,-78,226);
-oval(wrist,V(),[60,60,60],cut);
-const cuff=group(wrist);
-cyl(cuff,V(),V(250,-74,190),50,78,body);
-cyl(cuff,V(30,-9,22),V(1750,-550,1350),82,250,cloth);
-for(let j=0;j<9;j++)cyl(cuff,V(34+5*j,-10-1.5*j,25+j*3.8),V(38+5*j,-11-1.5*j,29+j*3.8),85,85,mat(j%2?0x223749:0x283e50));
-const fingers=[];
-function finger(points,r,angle){
- let base=group(hand);base.position.set(...points[0]);let joint=base;
- const offsets=[],pivots=[];
- for(let j=1;j<4;j++){
-    const a=V(...points[j-1]),b=V(...points[j]),d=b.sub(a);
-    const hinge=group(joint);pivots.push(hinge);
-    if(j>1)hinge.position.copy(offsets[j-2]);
-    offsets.push(d);
-    let R=r*(1-j*.062);
-    oval(hinge,V(),[R,R,R],j==1?digit:cut);
-    cyl(hinge,V(0,0,-R*.96),V(0,0,R*.96),R*.39,R*.39,gold);
-    let tube=oval(hinge,d.clone().multiplyScalar(.51),[R,R*.95,d.length()*.53+R*.66],j==3?bone:digit);
-    tube.quaternion.setFromUnitVectors(Z,d.clone().normalize());
-    joint=hinge;
- }
- fingers.push({pivots,angle});
-}
-finger([[68,3,114],[32,45,107],[-21,42,108],[-26,4,113]],19,.72);
-finger([[78,4,157],[48,51,159],[5,52,157],[-18,25,151]],20,.84);
-finger([[84,6,202],[60,39,201],[38,28,194],[31,-5,185]],18,1);
-finger([[92,-6,241],[75,23,242],[53,18,234],[42,-10,224]],16,1.16);
-finger([[81,-75,155],[33,-67,151],[-7,-58,142],[-6,-25,128]],23,-.82);
+const articulate=mountHand(hand,{group,mat,cyl,box,oval});
 // One dynamic tube mesh. Each guide carries several fine display filaments.
 const strands=150,links=9,sides=5,NV=strands*(links+1)*sides;
 const geom=new T.BufferGeometry(),pts=new Float32Array(NV*3),col=new Float32Array(NV*3),nor=new Float32Array(NV*3),faces=[];
@@ -216,9 +182,7 @@ function positionBrush(evt,tip,dir,width,lift,load,drag,t,base=0,lanes=null){
  socket.scale.set(Math.max(.73,sw/22),1,big?.56:.87);
  stick.material=kind==='liner'?ox:kind==='round'?dark:teal;
  blade.visible=knife;pad.visible=rag;hairs.visible=!knife&&!rag;
- hand.rotation.z=-.22+.075*Math.sin(t*.7)+.002*evt.roll;
- wrist.rotation.y=-.11+.12*Math.cos(t*.8);wrist.rotation.z=.07*Math.sin(t);
- for(const f of fingers)f.pivots.forEach((h,i)=>{h.rotation.z=(1-load)*.062*f.angle*(i===0?1:.32)});
+ articulate(kind,load,lift,evt.roll,t);
  if(knife||rag){
     const obj=knife?blade:pad;
     const local=rig.worldToLocal(focus.clone()),len=local.length();
@@ -324,12 +288,12 @@ async function replay(at){
  tip.z=under-peak+.15;
  positionBrush(e,tip,dir,k[2],lift,push,k[5],i+f,under-peak,lanes);
 }
-function camera(x,y,size,az,tilt){
+function camera(x,y,size,az,tilt,hidden=0,z=0){
  const a=az*Math.PI/180,b=tilt*Math.PI/180;
- orbit.target.set(x,y,0);
+ orbit.target.set(x,y,z);
  const d=size/(2*Math.tan(cam.fov*Math.PI/360));
  cam.up.set(0,1,0);
- cam.position.set(x+d*Math.sin(a)*Math.sin(b),y-d*Math.cos(a)*Math.sin(b),d*Math.cos(b));
+ cam.position.set(x+d*Math.sin(a)*Math.sin(b),y-d*Math.cos(a)*Math.sin(b),z+d*Math.cos(b));
  cam.lookAt(orbit.target)
 }
 function resize(){
@@ -366,6 +330,18 @@ function stagePalette(t){
  const dir=V(b[0]-a[0],a[1]-b[1],0).normalize().applyQuaternion(palettes.quaternion);
  positionBrush({p:pts,roll:0,tool:e.tool,ink:e.tint},point,dir,lerp(a[2],b[2],u)*2.5,0,.68,0,t,point.z);
 }
+// Track a point between the ferrule and the knuckles in world space.
+function track(size,az,tilt){
+ const p=hand.localToWorld(V(42,4,-15));
+ camera(p.x,p.y,size,az,tilt,0,p.z-53)
+}
+let gripView=false,lockView=false;
+function closeUp(value){
+ gripView=value;lockView=value;
+ $('grip').setAttribute('aria-pressed',value);
+ if(!value)camera(190,-56,Math.max(1680,1880/cam.aspect),-10,27);
+ dirty=true
+}
 const status=$('count'),slide=$('seek');let pos=0,busy=false,play=false,dirty=false;
 async function render(at,c=null,pal=null){
  if(at<0)pal=at+6;
@@ -374,7 +350,17 @@ async function render(at,c=null,pal=null){
     if(inMix){wipeKnife(1);sl.drawImage(palette,0,0);stone.needsUpdate=true;inMix=false}
     await replay(at)
  }
- if(c){camera(...c);if(c[5]){stamp.value.z=0;rig.visible=false;hairs.visible=false}}
+ if(c){if(c[0]===null)track(...c.slice(2));else camera(...c);if(c[5]){stamp.value.z=0;rig.visible=false;hairs.visible=false}}
+ if(!film && gripView){
+    if(at>=N)closeUp(false);
+    else if(lockView){
+        track(Math.max(715,700/cam.aspect),-9,25);lockView=false;
+    }else{
+        // Follow the three-point hold while preserving the user's orbit.
+        const p=hand.localToWorld(V(42,4,-15));p.z-=53;
+        cam.position.add(p.clone().sub(orbit.target));orbit.target.copy(p)
+    }
+ }
  gl.render(world,cam);
  if(!film){
     status.textContent=at<0?'Palette':Math.min(N,1+Math.floor(at))+' / '+N;
@@ -403,14 +389,19 @@ async function init(){
  slide.oninput=()=>{if(play)toggle();pos=+slide.value;dirty=true};
  $('run').onclick=toggle;
  $('back').onclick=()=>{pos=-6;dirty=true};
- $('home').onclick=()=>{camera(190,-56,Math.max(1680,1880/cam.aspect),-10,27);dirty=true};
+ $('home').onclick=()=>closeUp(false);
+ $('grip').onclick=()=>{
+     if(play)toggle();
+     if(!gripView&&pos>=N)pos=Math.max(0,N-18+.46);
+     closeUp(!gripView)
+ };
  $('home').onclick();
  orbit.addEventListener('change',()=>dirty=true);
  window.onresize=()=>{resize();dirty=true};
  let last=0;
  async function frame(t){
     let dt=Math.min(.095,(t-last)*.001);last=t;
-    if(play){pos=Math.min(N,pos+dt*(pos<0?Math.min(1,Number($('speed').value)):Number($('speed').value)));if(pos>=N)toggle();dirty=true}
+    if(play){pos=Math.min(N,pos+dt*(gripView?Math.min(.45,Number($('speed').value)):pos<0?Math.min(1,Number($('speed').value)):Number($('speed').value)));if(pos>=N)toggle();dirty=true}
     if(dirty&&!busy){dirty=false;busy=true;await render(pos);busy=false}
     requestAnimationFrame(frame)
  }

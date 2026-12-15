@@ -142,6 +142,7 @@ studio8-art: studio8
 	python3 -m studio.compose $(STUDIO_DIR)/study $(STUDIO_DIR)/study/Honey.json
 
 studio8-viewer: studio8-art
+	npm test --prefix studio
 	python3 -m studio.bundle $(STUDIO_DIR)/study $(STUDIO_DIR)/Sunbeam.html
 	python3 -m studio.verify_view $(STUDIO_DIR)/Sunbeam.html
 
@@ -152,5 +153,6 @@ studio8-film: studio8-viewer
 	@mkdir -p $(STUDIO_DIR)/adaptive
 	MOBICAT_COUPLING=adaptive MOBICAT_AUDIT_CONTACTS=1 python3 -m tuft.strokes $(STUDIO_DIR)/adaptive filbert
 	python3 -m tuft.camera $(STUDIO_DIR)/adaptive filbert-new
-	python3 -m studio.take $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/frames
-	python3 -m studio.movie $(STUDIO_DIR)/frames $(STUDIO_DIR)/adaptive/filbert-new.mp4 $(STUDIO_DIR)/study/Sunbeam.png $(STUDIO_DIR)
+	python3 -m studio.take $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/robot-frames
+	python3 -m studio.movie $(STUDIO_DIR)/robot-frames $(STUDIO_DIR)/adaptive/filbert-new.mp4 $(STUDIO_DIR)/study/Sunbeam.png $(STUDIO_DIR)
+	python3 -m studio.grip_film $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/robot-frames $(STUDIO_DIR)/Robot-Grip.mp4
