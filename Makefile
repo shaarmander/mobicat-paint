@@ -125,7 +125,7 @@ coupling-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft) tuft-probe tuft-in
 
 .PHONY: studio8 studio8-cuda test-studio8
 studio8: tuft studio/libstudio.so
-studio/libstudio.so: studio/dense.h studio/volume.h studio/engine.h studio/engine.cpp tuft/kernel.h tuft/device.h
+studio/libstudio.so: studio/moving.h studio/coupled.h studio/linen.h studio/level.h studio/dense.h studio/volume.h studio/engine.h studio/engine.cpp tuft/kernel.h tuft/device.h
 	$(CXX) $(CXXFLAGS) -ffp-contract=off -fPIC -shared -fopenmp studio/engine.cpp -ldl -o $@
 studio8-cuda: studio8 tuft-cuda
 test-studio8: studio8
@@ -170,3 +170,8 @@ studio12-art: studio8
 studio12-film: studio12-art
 	npm test --prefix studio
 	python3 -m studio.cinema $(STUDIO12_DIR)
+
+.PHONY: studio13
+studio13: studio/libstudio.so studio/liblens13.so
+studio/liblens13.so: studio/lens13.cpp studio/engine.h studio/coupled.h studio/dense.h studio/volume.h tuft/kernel.h
+	$(CXX) -O3 -std=c++17 -fPIC -shared -fopenmp $< -o $@

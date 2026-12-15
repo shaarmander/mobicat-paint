@@ -131,11 +131,6 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     Pixel& o=out[id];
     o={};o.phase=1;
     a.dx=a.dy=a.pressure=0;
-    if(!a.tooth){
-        float tooth=1.8f*sinf(.97f*x+.23f*cosf(.97f*y))+1.9f*cosf(.98f*y);
-        a.tooth=5.f+tooth+1.5f*noise(idx,337);
-        a.structure=1;
-    }
     if(c.count<2)return;
     Bin tile=z[id%c.w/S+(id/c.w/S)*((c.w+S-1)/S)];
     if(tile.hi<tile.lo)return;
@@ -176,13 +171,9 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
         float aspect=c.tool==KNIFE?8:(c.tool==FLAT?3.7f:1.34f);
         edge=sqrtf(sq(normal*aspect/rad)+sq(lateral-shift));
     }
-    float lanePos=lane+u;
-    float striation=lanePos*(.66f+.015f*c.width)+.73f*sinf(t*6+3*lateral)+.32f*c.seed;
-    float flicker=lerp(noise(lane,c.seed),noise(lane+1,c.seed),u)-.5f;
-    float filament=sinf(striation)+.6f*cosf(striation*2.435f);
-    float grain=c.grain*(.15f*filament+.011f*(a.tooth-5)+.55f*flicker+.06f*(noise(idx,c.seed)-.5f));
-    if(c.hairs)grain=c.grain*(.23f*(pressure-.8f)+.034f*(a.tooth-5)+.12f*flicker+.08f*(noise(idx,c.seed)-.5f));
-    float mask=sat((1.f-edge+.13f*grain)*fminf(10.f,rad/c.pitch+1.1f));
+    // Footprint and delivery are determined by the load at the actual
+    // guides. A primed valley takes more paint, but only until it fills.
+    float mask=sat((1.f-edge)*fminf(10.f,rad/c.pitch+1.1f));
     if(mask<=0)return;
     prepare(a,c.clock);
     float P=c.force*mask*pressure;
@@ -197,7 +188,10 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     o.phase=t;
     a.pressure=P;a.dx=theta*drive;a.dy=phi*drive;
     float h=depth(a);
-    float amount=mask*c.load*(.98f-.27f*t)*fmaxf(0.f,1+grain)*(.32f+.68f*pressure);
+    float transfer=fmaxf(0.f,1.f+(.52f+.18f*c.grain)*(pressure-1.f));
+    float charge=c.load*(.98f-.27f*t)*transfer;
+    float fill=(5.f-a.tooth)*expf(-h/8.f)*(1.f-expf(-charge/15.f));
+    float amount=mask*fmaxf(0.f,charge+fill);
     if(c.tool==KNIFE)amount*=.75f+3*sq(sat((lateral-.68f)*4));
     if(c.tool==CLOTH)amount=0;
     amount=fminf(c.cap,amount);
@@ -214,9 +208,10 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     move(mid,a.layer[0],mid.h*burial);
     move(top,mid,top.h*burial);
     float k[B];
-    float stripe=sat(.5f+.52f*lateral+.05f*filament);
-    float variation=.74f*grain+c.grain*.105f*sinf(.58f*lanePos+2*t);
-    for(int b=0;b<B;b++)k[b]=lerp(c.k[b],c.other[b],stripe)*expf(variation);
+    // Interpolate the two loaded sides in pigment space. Thickness
+    // controls opacity. Do not periodically remodulate the pigment itself.
+    float stripe=sat(.5f+.5f*lateral);
+    for(int b=0;b<B;b++)k[b]=lerp(c.k[b],c.other[b],stripe);
     add(top,k,amount);o.laid=amount;
     if(c.quality&&amount>0){
         float f=amount/(fmaxf(0,h-o.taken)+amount);
@@ -304,3 +299,4 @@ extern "C" __global__ void studio_pass(int stage,studio::Cmd c,studio::Cell* a,s
 }
 #endif
 #undef F
+#include "coupled.h"

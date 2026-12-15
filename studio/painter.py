@@ -37,6 +37,7 @@ class Painter(Artist):
         self.palette = np.array([list(bytes.fromhex(s)) for s in palette])
         self.after = {}
         self.force = []
+        self._pending_travel = None
 
     def prepare(self, m):
         m = self.style.apply(m)
@@ -50,16 +51,26 @@ class Painter(Artist):
         return solved
 
     def choose(self, *args, **kwargs):
+        # The trial describes the instant of lift. Compare it to the real
+        # deposit before letting oil flow during the next arm movement.
+        self._pending_travel = 0.0
         try:
-            return super().choose(*args, **kwargs)
+            picked = super().choose(*args, **kwargs)
+            self.board.wait(self._pending_travel)
+            return picked
         finally:
+            self._pending_travel = None
             self.after.clear()
 
     def execute(self, m):
         v = super().execute(m)
         self.arm = self.after.pop(id(m.robot))
         self.after.clear()
-        self.board.wait(m.robot["travel"][-1][0])
+        travel = m.robot["travel"][-1][0]
+        if self._pending_travel is None:
+            self.board.wait(travel)
+        else:
+            self._pending_travel += travel
         self.force.append([float(max(st[i] for st in m.robot["force"])) for i in (1, 2, 5, 6, 7)])
         # Learn width only from sufficiently long unsaturated strokes.
         if m.tool in self.book and m.load > 26 and m.width > 3 * self.board.pitch:

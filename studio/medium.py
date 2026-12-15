@@ -108,7 +108,7 @@ def relight(board, light=(-0.46, -0.53, 0.87), view=(0, 0, 1), age_h=0):
         a = board.saved((0, top, n, bottom - top))
         section = slice(y - top, end - top)
         dz = board.depth[top:bottom]
-        gy, gx = np.gradient(dz + a[:, :, 30] * np.exp(-dz / 120))
+        gy, gx = np.gradient(dz + board.ground[top:bottom])
         nx = -gx[section] / (250 * board.pitch)
         ny = -gy[section] / (250 * board.pitch)
         nz = 1 / np.sqrt(1 + nx * nx + ny * ny)

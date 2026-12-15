@@ -11,6 +11,8 @@ using namespace std;
 #include "../tuft/device.h"
 #include "engine.h"
 using namespace studio;
+#include "linen.h"
+#include "level.h"
 static_assert(sizeof(Cmd)==112*4 && sizeof(Pixel)==17*4 && sizeof(Cell)==44*4);
 struct Engine {
     tuft::Device gpu;
@@ -115,6 +117,7 @@ struct Engine {
     }
 };
 static thread_local string last;
+#include "moving.h"
 extern "C" {
 const char* fail(){return last.c_str();}
 Engine* create(int n){
@@ -139,6 +142,56 @@ int snapshot(Engine* e,int x,int y,int w,int h,Cell* data,int restore){
             else copy_n(e->cells.data()+i,w,data+k*w);
         }
         return 0;
+    }catch(const exception& ex){last=ex.what();return -1;}
+}
+int weave(Engine* e,float pitch,float* out){
+    try{
+        linen::build(e->cells,e->side,pitch,out);
+        if(e->gpu.enabled())e->gpu.buffer(0,e->cells);
+        return 0;
+    }catch(const exception& ex){last=ex.what();return -1;}
+}
+// Host pass shares the identical face solver with GPU-backed boards via a
+// bounded snapshot. The device allocation remains the source of truth.
+int settle(Engine* e,int x,int y,int w,int h,float pitch,float now,float dt,
+           float opacity,float* out){
+    if(x<0||y<0||w<1||h<1||x>e->side-w||y>e->side-h)return -1;
+    try{
+        vector<Cell> tmp;
+        Cmd c={};c.w=w;c.h=h;c.opacity=opacity;
+        Cell* grid=e->cells.data()+y*e->side+x;
+        c.side=e->side;
+        if(e->gpu.enabled()){
+            tmp.resize(w*h);grid=tmp.data();c.side=w;
+            if(snapshot(e,x,y,w,h,grid,0))return -1;
+        }
+        float dx=250.f*pitch,inv=1.f/(dx*dx*dx);
+        #pragma omp parallel if(w*h>30000) num_threads(4)
+        {
+            for(int j=0;j<8;j++){
+                int dir=j<4?j:7-j;
+                int vert=dir/2;
+                #pragma omp for
+                for(int r=0;r<h-vert;r++){
+                    if(vert&&(r&1)!=(dir&1))continue;
+                    Cell* row=grid+r*c.side;
+                    for(int col=vert?0:(dir&1);col<w-1+vert;col+=vert?1:2){
+                        relax_face(row[col],row[col+(vert?c.side:1)],now,.5f*dt,inv);
+                    }
+                }
+            }
+            #pragma omp for
+            for(int r=0;r<h;r++){
+                Cmd line=c;line.y=r;
+                for(int col=0;col<w;col++){
+                    Pixel p={};line.x=col;
+                    optics(0,grid,&p,line);
+                    float* dest=out+4*(r*w+col);
+                    dest[0]=p.r;dest[1]=p.g;dest[2]=p.b;dest[3]=p.h;
+                }
+            }
+        }
+        return e->gpu.enabled()?snapshot(e,x,y,w,h,grid,1):0;
     }catch(const exception& ex){last=ex.what();return -1;}
 }
 void release(Engine* e){delete e;}

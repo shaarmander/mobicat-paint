@@ -30,3 +30,4 @@ __pycache__/
 /studio/node_modules/
 /build/studio8/
 /build/studio12/
+/studio/liblens13.so

@@ -89,6 +89,15 @@ class PaintBox:
         key = color(spectrum(m.paint)) if m.load else None
         tank = self.rack.tools[m.tool]
         same = self.last.get(m.tool) == key and key is not None
+        if b.solver == "coupled":
+            # The whole charge leaves the palette on dip. Returned pigment
+            # stays on individual hairs until the next rinse.
+            if not m.reload:
+                return replace(m), self.last.get(m.tool), True
+            from .medium import ferrule
+            _, shape = ferrule(m.tool)
+            rate = shape[0] * 2 * 14 * .001
+            return replace(m, load=min(m.load, self.available / rate)), key, False
         residue = tank.ul if same else 0.0
         use = replace(m)
         if same and residue > 1.0e-8 and m.other is None:
@@ -125,6 +134,16 @@ class PaintBox:
             self.changes += 1
         self.last["handle"] = tool
         self.last[tool] = key
+        if v.fibres is not None:
+            unit = v.cell_ul
+            if m.reload:
+                self.available -= float(v.initial_fibres[:, 0].sum(dtype=float)) * unit
+                self.available = max(0, self.available)
+            h = v.fibres[:, 0].astype(float)
+            tank.ul = h.sum() * unit
+            if tank.ul:
+                tank.k = h @ v.fibres[:, 1:10] / h.sum()
+            return
         returned = min(tank.ul, v.ink)
         tank.ul -= returned
         self.available -= v.ink - returned

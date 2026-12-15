@@ -54,7 +54,7 @@ class Replay:
         patch = Image.new("RGB", (W, H * 3))
         rgb = board.rgb[v.region()]
         if min(w, h) > 2:
-            rgb = lit(rgb, raw[:, :, 3], board.pitch)
+            rgb = lit(rgb, raw[:, :, 3], board.pitch, board.ground[v.region()])
         else:
             rgb = Image.fromarray(rgb)
         patch.paste(rgb.resize((W, H), Image.Resampling.LANCZOS))

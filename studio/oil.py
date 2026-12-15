@@ -21,6 +21,8 @@ lib.release.argtypes = [P]
 lib.release.restype = None
 lib.fail.restype = ct.c_char_p
 lib.stroke.argtypes = [P] * 6
+lib.weave.argtypes = [P, ct.c_float, P]
+lib.settle.argtypes = [P] + [ct.c_int] * 4 + [ct.c_float] * 4 + [P]
 lib.snapshot.argtypes = [P] + [ct.c_int] * 4 + [P, ct.c_int]
 
 
@@ -85,6 +87,7 @@ class Mark:
     drytime: float = 54000
     scatter: float = 1
     robot: object = None
+    reload: bool = True
 
     @property
     def width(self):
@@ -129,6 +132,10 @@ class Trace:
     ink: float
     pickup: float
     seconds: float
+    initial_fibres: object = None
+    fibres: object = None
+    steps: int = 0
+    cell_ul: float = 0.0
 
     def recovered(self):
         amount = self.raw[:, :, 7].sum(dtype=float)
@@ -140,8 +147,15 @@ class Trace:
 
 
 class Board:
-    def __init__(self, side=1024, span=1000, opacity=0.135, solver="guide"):
-        self.quality = ("guide", "dense", "fine").index(solver)
+    def __init__(self, side=1024, span=None, opacity=0.135, solver="guide", *, compliance=1.0, step_fraction=0.72):
+        self.quality = ("guide", "dense", "fine", "coupled").index(solver)
+        self.brushes = {}
+        self.compliance = compliance
+        self.step_fraction = step_fraction
+        if span is None:
+            span = side / 10 if solver == "coupled" else 1000
+        if solver == "coupled" and span * 250 > side * 30.00001:
+            raise ValueError("Coupled boards require <=30 um cells. Use span=side/10 for 25 um.")
         self.solver = solver
         if not 32 <= side <= 4096 or span <= 0:
             raise ValueError("Canvas dimensions")
@@ -154,6 +168,9 @@ class Board:
         os.environ.setdefault("MOBICAT_CUBIN", str(ROOT / "tuft/sm_120.cubin"))
         self.ptr = lib.create(side)
         check(not self.ptr)
+        self.ground = np.empty((side, side), "f")
+        check(lib.weave(self.ptr, self.pitch, self.ground.ctypes.data))
+        self._wet = []
         self.rgb = np.zeros((side, side, 3), "u1")
         self.depth = np.zeros((side, side), "f")
         self.rgb[:] = encode(np.array([0.6931, 0.6211, 0.55139]))
@@ -179,7 +196,7 @@ class Board:
         check(lib.snapshot(self.ptr, x, y, w, h, a.ctypes.data, int(restore is not None)))
         return a
 
-    def mark(self, m, trial=False):
+    def mark(self, m, trial=False, *, samples=0, capture=None):
         if not self.ptr:
             raise RuntimeError("Closed")
         p, length = spline(m.path)
@@ -192,6 +209,17 @@ class Board:
         residual, when = self.sets.get(m.tool, (0.0, 0.0))
         offset = residual * np.exp(-(self.clock - when) / 4.0)
         r = 0.79 * p[:, 2:3] + abs(offset) + 3 * self.pitch
+        if self.quality == 3:
+            from .medium import ferrule
+            roots, shape = ferrule(m.tool)
+            if not len(roots):
+                raise ValueError("Coupled mode requires a bristled brush")
+            if not np.isfinite(m.speed) or not np.isfinite(m.load):
+                raise ValueError("Speed and charge must be finite")
+            reach = np.abs(roots[:, 1]).max() * 4 + shape[2] * .52
+            r = np.hypot(w * .5 + 1.6, reach) + 12 * self.pitch
+        elif samples or capture:
+            raise ValueError("Live capture requires coupled mode")
         x, y = np.clip(np.floor((p[:, :2] - r).min(0) / self.pitch), 0, self.side - 1).astype(int)
         a, b = np.clip(np.ceil((p[:, :2] + r).max(0) / self.pitch), [x + 1, y + 1], self.side).astype(int)
         box = tuple(map(int, [x, y, a - x, b - y]))
@@ -232,19 +260,28 @@ class Board:
             raise ValueError("Invalid parameters")
         out = np.empty((b - y, a - x, 17), "f")
         guides = np.empty((len(p), 64, 4), "f")
-        if trial:
+        start = hairs = None
+        steps = 0
+        if trial or capture:
             saved = self.saved(box)
         try:
-            check(
-                lib.stroke(
-                    self.ptr, cmd, p.ctypes.data, out.ctypes.data, guides.ctypes.data, roots.ctypes.data
-                )
-            )
+            if self.quality == 3:
+                from .coupled import advance
+                start, hairs, steps = advance(self, m, cmd, p, roots, shape, out, guides, k, second,
+                                               trial, samples, capture)
+            else:
+                check(lib.stroke(self.ptr, cmd, p.ctypes.data, out.ctypes.data, guides.ctypes.data, roots.ctypes.data))
+        except BaseException:
+            if capture and not trial:
+                self.saved(box, saved)
+            raise
         finally:
             if trial:
                 self.saved(box, saved)
         area = (self.pitch * 0.25) ** 2 * 0.001
         t = length * 0.25 / m.speed
+        if self.quality == 3:
+            t += .0216
         v = Trace(
             box,
             out,
@@ -252,11 +289,16 @@ class Board:
             guides,
             float(out[:, :, 6].sum(dtype=float) * area),
             float(out[:, :, 7].sum(dtype=float) * area),
-            t,
+            t, start, hairs, steps, area,
         )
         if not trial:
             self.rgb[v.region()] = encode(out[:, :, :3])
             self.depth[v.region()] = out[:, :, 3]
+            if v.ink or v.pickup or (self.quality == 3 and m.pressure > 0):
+                # Batches may paint for a long time without an explicit pause.
+                if self._wet and self.clock - self._wet[0][1] > 15:
+                    self._wet = [item for item in self._wet if self.clock - item[1] <= 15]
+                self._wet.append((box, self.clock))
             self.number += 1
             self.clock += t + 0.24
             self.gross += v.ink
@@ -272,7 +314,38 @@ class Board:
     def wait(self, seconds):
         if not np.isfinite(seconds) or seconds < 0:
             raise ValueError("Waiting time")
+        if seconds == 0:
+            return
+        # After shear stops, follow the short relaxation window for recent
+        # patches. Cure and skin continue to age lazily beyond this window.
+        boxes = []
+        for box, start in reversed(self._wet):
+            if self.clock - start > 15:
+                break
+            x, y, w, h = box
+            right, bottom = x + w, y + h
+            # Merging only overlapping rectangles prevents double counting
+            # the time interval in places touched by multiple strokes.
+            j = 0
+            while j < len(boxes):
+                l, t, r, b = boxes[j]
+                if x < r and y < b and right > l and bottom > t:
+                    boxes.pop(j)
+                    x, y = min(x, l), min(y, t)
+                    right, bottom = max(right, r), max(bottom, b)
+                    j = 0
+                else:
+                    j += 1
+            boxes.append((x, y, right, bottom))
+        for x, y, right, bottom in boxes:
+            w, h = right - x, bottom - y
+            buf = np.empty((h, w, 4), "f")
+            check(lib.settle(self.ptr, x, y, w, h, self.pitch, self.clock,
+                             min(seconds, 15), self.opacity, buf.ctypes.data))
+            self.depth[y:bottom, x:right] = buf[:, :, 3]
+            self.rgb[y:bottom, x:right] = encode(buf[:, :, :3])
         self.clock += seconds
+        self._wet = [(box, start) for box, start in self._wet if self.clock - start < 15]
 
     def volume(self):
         return float(self.depth.sum(dtype=float) * 0.001 * (self.pitch * 0.25) ** 2)
@@ -287,7 +360,7 @@ class Board:
         }
 
     def image(self):
-        return lit(self.rgb, self.depth, self.pitch)
+        return lit(self.rgb, self.depth, self.pitch, self.ground)
 
 
 def memory(lateral_mm, seconds, relaxation=3.0):
@@ -297,17 +370,13 @@ def memory(lateral_mm, seconds, relaxation=3.0):
     )
 
 
-def lit(rgb, height, pitch):
-    yy, xx = np.indices(height.shape, dtype="f")
-    tooth = (
-        1.8 * np.sin(0.97 * xx + 0.23 * np.cos(0.97 * yy))
-        + 1.9 * np.cos(0.98 * yy)
-        + np.random.default_rng(45).normal(0, 0.85, height.shape).astype("f")
-    )
-    z = height + tooth * np.exp(-height * 0.006)
+def lit(rgb, height, pitch, ground=None):
+    # Both fields are in micrometres. The sum is the free surface. A
+    # completely filled valley with a level top casts no weave highlight.
+    z = height if ground is None else height + ground
     gy, gx = np.gradient(z)
-    nx = -gx / (pitch * 142)
-    ny = -gy / (pitch * 142)
+    nx = -gx / (pitch * 250)
+    ny = -gy / (pitch * 250)
     nz = (1 + nx * nx + ny * ny) ** (-0.5)
     diff = nz * (0.8 - 0.42 * nx - 0.42 * ny)
     highlight = np.maximum(0, nz * (0.949 - 0.20 * nx - 0.244 * ny)) ** 68

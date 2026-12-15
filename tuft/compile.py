@@ -34,7 +34,8 @@ def compile_kernel():
         + (folder.parent / "studio" / "engine.h")
         .read_bytes()
         .replace(b'#include "dense.h"', (folder.parent / "studio/dense.h").read_bytes())
-        .replace(b'#include "volume.h"', (folder.parent / "studio/volume.h").read_bytes()),
+        .replace(b'#include "volume.h"', (folder.parent / "studio/volume.h").read_bytes())
+        .replace(b'#include "coupled.h"', (folder.parent / "studio/coupled.h").read_bytes()),
         b"kernel.cu",
         0,
         None,
