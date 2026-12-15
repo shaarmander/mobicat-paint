@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Milestone 5.1 · How a brush shares a load](COUPLING.md) · Push one hair, see how far the seventh moves, and measure contact in four paired oil strokes.
+
 [Milestone 5 · Inside an oil brush](MILESTONE5.md) · Run the packed oil brushes, compare measured strokes, render *Poppies* and test the experimental RTX 5080 contact backend.
 
 [Milestone 4 · An oil painter with feedback](MILESTONE4.md) · Try strokes on copies of the wet canvas, compare the results, and carry a lesson from a seascape into a cat portrait. Includes reproducible 3D films.

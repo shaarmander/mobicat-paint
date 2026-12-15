@@ -109,3 +109,16 @@ tuft-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft)
 	python3 -m tuft.camera $(TUFT_DIR) filbert-new wide-new blue-old blue-new wet-new point-new flat-new
 	python3 -m tuft.audit $(TUFT_DIR)
 	python3 -m tuft.movie $(TUFT_DIR) $(TUFT_DIR)/films
+
+tuft-inspect: tuft/inspect.cpp tuft/separation.h tuft/kernel.h
+	$(CXX) $(CXXFLAGS) $< -o $@
+tuft-probe: tuft-paint tuft/probe.cpp
+	python3 tuft/build.py --probe
+
+.PHONY: test-coupling coupling-film
+CONTACT_DIR ?= build/tuft-contacts
+test-coupling: tuft tuft-probe tuft-inspect
+	python3 -m unittest tuft.test_coupling
+coupling-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft) tuft-probe tuft-inspect
+	MOBICAT_BACKEND=$(BACKEND) python3 -m tuft.comparison $(CONTACT_DIR) --run --audit --shoot blue wide filbert
+	python3 -m tuft.contact_movie $(CONTACT_DIR) $(CONTACT_DIR)/films

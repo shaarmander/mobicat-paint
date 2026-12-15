@@ -24,3 +24,5 @@ __pycache__/
 /tuft/*.cubin
 /tuft-parity
 /build/tuft*/
+/tuft-inspect
+/tuft-probe

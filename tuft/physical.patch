@@ -51,15 +51,16 @@
              V v=(b.angular[j]+(bound3(target,.27f)-b.turn[j])*(dt*hz*hz))/
 --- a/mobicat-paint.cpp
 +++ b/mobicat-paint.cpp
-@@ -80,6 +80,7 @@
+@@ -80,6 +80,8 @@
 
  #include "fiber-contact.h"
  #include "elastic.h"
 +#include "tuft/bundle.h"
++#include "tuft/coupling.h"
  #include "pigment-grid.h"
  #include "filaments.h"
  #include "local-oil.h"
-@@ -444,10 +445,22 @@
+@@ -444,10 +446,28 @@
              }
  #ifdef CANVAS_3B
  #ifdef OIL_STATION
@@ -77,13 +78,19 @@
 +                if(!(ss>>ws).eof()&&(!(ss>>a.diameterMM>>a.lengthMM)||ss>>tail||
 +                    !(a.diameterMM>=.035f&&a.diameterMM<=.35f&&a.lengthMM>=1.5f&&a.lengthMM<=50)))
 +                    throw runtime_error("optional diameter_mm and length_mm");
-+                if(a.packed)a.dense.gpu.select();
++                if(a.packed){
++                    a.dense.gpu.select();
++                    if(const char *mode=getenv("MOBICAT_COUPLING")){
++                        if(string(mode)=="previous")a.network.enabled=false;
++                        else if(string(mode)!="on")throw runtime_error("MOBICAT_COUPLING needs on or previous");
++                    }
++                }
 +                continue;
 +            }
              if(cmd=="oil_solver"){
                  int hz;string extra;
                  if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
-@@ -579,6 +592,22 @@
+@@ -579,6 +599,22 @@
          if(a.gesture.ms)throw runtime_error("unterminated gesture");
          if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
          a.show(60);a.save(argv[2]);a.audit();
@@ -108,15 +115,16 @@
  }
 --- a/oil-brush.h
 +++ b/oil-brush.h
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  // Multirate coupling: the score, membrane and slow aging clock run at
  // 1 kHz. Integrate the rods, contact, exchange and active flow at 1–4 kHz.
  FiberContacts bundleContact;
 +tuft::Bundle dense;
++tuft::Network network;
  Menisci bridges;
  LocalOil liquid;
  vector<Elastic> rods3;
-@@ -27,6 +28,11 @@
+@@ -27,6 +29,11 @@
          float t=float(pass)/div;
          V root=mix(previousRoot,handle,t),T=unit3(mix(lastAxis,axis,t));
          V U=unit3(mix(lastAcross,across,t)),F=unit3(mix(lastForward,forward,t));
@@ -128,7 +136,7 @@
          float spin=dot3(cross3(lastAcross,across),T)*1000;
          active=0;
          for(int i=0;i<int(hairs.size());i++){
-@@ -36,17 +42,33 @@
+@@ -36,17 +43,39 @@
              rod.init(b,root,U,F,T,span,s.flex);
              rod.shape(b);
          }
@@ -138,6 +146,7 @@
 +            else bundleContact.solve(hairs,dt,medium.cohesion);
 +        }
 +        if(packed){
++            if(network.enabled)network.begin(hairs);
 +            #pragma omp parallel for schedule(static) if(hairs.size()>96)
 +            for(int i=0;i<int(hairs.size());i++){
 +                auto &b=hairs[i];auto &rod=rods3[i];
@@ -145,6 +154,11 @@
 +                rod.constrain(b,[&](V p){return surfaceAt(p);},dt);
 +                settleLinks(b,F);
 +            }
++            if(network.enabled){
++                network.solve(hairs,T,dt,medium.cohesion,tick,[&](Hair& h){settleLinks(h,F);});
++                for(int i=0;i<int(hairs.size());i++)if(network.touched[i])network.load(hairs[i],rods3[i]);
++            }
++            if(network.audit)network.paintPeak=max(network.paintPeak,network.measure(hairs,T));
 +        }
          for(int i=0;i<int(hairs.size());i++){
              auto &b=hairs[i];auto &rod=rods3[i];
@@ -167,7 +181,7 @@
                  w=w*w*(.6f+.4f*j/N);
                  weights[j]=w;sum+=w;
                  if(w>.05f)links++;
-@@ -90,7 +112,14 @@
+@@ -90,7 +119,14 @@
                      float before=ink.h;
                      float dose=(span>=50?1.45f:span>=20?1.96f:span>=6?1.77f:1.69f)*alpha*b.grip*span/hairs.size()*force*(55*dt+.92f*distance);
                      float patch=b.radius(j,1)+min(1.79f,.046f*span)+.068f;
@@ -183,7 +197,7 @@
                      for(int k=0;k<steps;k++){
                          V center=mix(old,p,(k+.5f)/steps);
                          detail.paintPatch(center,patch,dose/steps,ink,s.pickup*.38f*paint.pickup,
-@@ -101,7 +130,7 @@
+@@ -101,7 +137,7 @@
              }
              for(int j=N;j>0;j--){
                  Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
@@ -192,10 +206,32 @@
                  float feed=min(src.h,-expm1f(-1100*dt*b.wick)*max(0.f,cap-dst.h));
                  dst.receive(src.k,feed,src.state);src.h-=feed;
              }
-@@ -121,6 +150,8 @@
+@@ -109,8 +145,16 @@
+         detail.transport(cloth,medium);
+         if(tick&&liquid.enabled)liquid.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
+         else if(tick)bridges.advance(hairs,detail,cloth,dt,spent,taken,tick==gesture.ms&&pass==div);
++        for(auto &b:hairs)settleLinks(b,F);
++        if(packed&&network.enabled){
++            network.solve(hairs,T,dt,medium.cohesion,tick,[&](Hair& h){settleLinks(h,F);},true);
++            for(int i=0;i<int(hairs.size());i++)if(network.touched[i])network.commit(hairs[i],rods3[i],dt);
++        }
++        if(packed&&network.audit){
++            network.finalPeak=max(network.finalPeak,network.measure(hairs,T));
++            network.samples++;
++        }
+         for(auto &b:hairs){
+-            settleLinks(b,F);
+             for(int j=1;j<=N;j++)
+                 maxStrain=max(maxStrain,abs((b.x[j]-b.x[j-1]).norm()/b.rest-1));
+         }
+@@ -121,6 +165,12 @@
      return active;
  }
  void oilReport()const{
++    if(packed&&network.audit)fprintf(stderr,"EXCLUSION checks=%d paint_peak_um=%.7g settled_peak_um=%.7g\n",
++        network.samples,network.paintPeak*250,network.finalPeak*250);
++    if(packed&&network.enabled)fprintf(stderr,"COUPLED corrections=%lld shear_pairs=%lld shear_mm=%.8g\n",
++        network.constraints,network.dragged,network.shearDistance*units::mm);
 +    if(packed)fprintf(stderr,"TUFT backend=%s links=%lld exchanged=%lld exchanged_uL=%.8g max_overlap_um=%.7g\n",
 +        dense.gpu.enabled()?"cuda":"cpu",dense.linksSolved,dense.moves,dense.moved*units::microliter,dense.penetration*250);
      if(liquid.enabled)fprintf(stderr,"LOCAL packets=%d peak=%d steps=%d overlap_pairs=%lld low_angle=%.4g high_angle=%.4g input=%.8g brush=%.8g film=%.8g residual=%.8g\n",

@@ -2,17 +2,19 @@
 
 This opt-in Linux build models each accepted hair from its root to the painted tip. The film ends with *Poppies*, an original 57-stroke oil study. Its composition, paths, pigment changes, pressure and brush roll are written in [poppies.py](tuft/poppies.py). The camera follows the same 3D rods that transfer oil to the canvas.
 
+The numbers here use the original packed solver. [Milestone 5.1](COUPLING.md) adds joint constraints to the packed brush by default. The commands below select the earlier model for reproducibility.
+
 ## Run it
 
 Use a C++17 compiler with OpenMP, Git, Make, Python 3.10+, NumPy, SciPy, Pillow, FFmpeg with libx264 and DejaVu fonts. The film and intermediate scenes use about 2 GB. Run from the repository root in a clean output directory.
 
 ```sh
 make tuft test-tuft
-OMP_NUM_THREADS=5 make tuft-film
-python3 -m tuft.audit build/tuft --sweep
+MOBICAT_COUPLING=previous OMP_NUM_THREADS=5 make tuft-film
+MOBICAT_COUPLING=previous python3 -m tuft.audit build/tuft --sweep
 ```
 
-The first command builds the packed profile and runs CPU tests. The second produces `build/tuft/films/Brush-Mobile.mp4` and `Inside-an-Oil-Brush.mp4`. The optional third command adds three sensitivity checks to `build/tuft/audit.json`. For just the painting, run `python3 -m tuft.poppies build/tuft-study`. Each take saves the score, spatial stream, heights, camera, and native counters. The music and brush sound are synthesized.
+The first command builds the packed profile and runs CPU tests. The second produces `build/tuft/films/Brush-Mobile.mp4` and `Inside-an-Oil-Brush.mp4`. The optional third command adds three sensitivity checks to `build/tuft/audit.json`. For just the painting, run `MOBICAT_COUPLING=previous python3 -m tuft.poppies build/tuft-study`. Each take saves the score, spatial stream, heights, camera, and native counters. The music and brush sound are synthesized.
 
 ## RTX 5080
 
@@ -21,7 +23,7 @@ The shared [contact kernel](tuft/kernel.h) compiled to a native `sm_120` cubin w
 ```sh
 python3 -m pip install nvidia-cuda-nvrtc-cu12==12.8.93
 make test-tuft-cuda
-make tuft-film BACKEND=cuda TUFT_DIR=build/tuft-gpu
+MOBICAT_COUPLING=previous make tuft-film BACKEND=cuda TUFT_DIR=build/tuft-gpu
 ```
 
 The test first compares 144 link results for two kernel launches. It then runs a full round stroke on both backends and checks geometry, mass balance and gross deposition with a 5% tolerance. See `build/tuft-test/compare.json` for wall time including startup, transfers and I/O. Use `python3 -m tuft.bench build/tuft-large --name filbert` for a larger load. No FPS or speedup is assumed.
