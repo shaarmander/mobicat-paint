@@ -19,3 +19,8 @@ __pycache__/
 
 /*.scene
 /practice-paint
+
+/tuft-paint
+/tuft/*.cubin
+/tuft-parity
+/build/tuft*/

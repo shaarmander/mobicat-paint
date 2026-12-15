@@ -111,7 +111,7 @@ struct Scene{
             if(bytes && fread(p,1,bytes,in)!=bytes)throw runtime_error("incomplete spatial stream");
         };
         read(&pose,sizeof(pose));
-        if(!(pose.count>=0 && pose.count<=4096))throw runtime_error("bad brush count");
+        if(!(pose.count>=0 && pose.count<=16384))throw runtime_error("bad brush count");
         hairs.resize(int(pose.count));read(hairs.data(),sizeof(Hair)*hairs.size());
         for(auto &h:hairs)for(auto &p:h.pt)p=p*scale;
         pose.root=pose.root*scale;pose.width*=scale;
@@ -334,6 +334,11 @@ struct Scene{
         V origin=s.root,axis=s.axis*(-1),normal=V{s.axis.y,-s.axis.x,0}.unit();
         V fore={normal.y,-normal.x,0};
         V across=normal*s.cr+fore*s.sr,along=fore*s.cr-normal*s.sr;
+        const bool packed=getenv("MOBICAT_PACKED_VIEW")!=nullptr;
+        if(packed){
+            across=(across-axis*axis.dot(across)).unit();
+            along=(along-axis*axis.dot(along)-across*across.dot(along)).unit();
+        }
         float rx=0,ry=0;
         int idx=0;
         for(auto &b:hairs){
@@ -344,7 +349,11 @@ struct Scene{
                      mix(b.rootRadius,b.tipRadius,float(j+1)/links),1);
         }
         rx=max(3.f,rx+1.15f);ry=max(2.5f,ry+1.15f);
-        float neck=clamp(rx*.61f,5.6f,16.f);
+        if(packed){
+            rx=max(.88f,.50f*s.width+.36f);
+            ry=max(.75f,ry-1.15f+.60f);
+        }
+        float neck=clamp(rx*.61f,packed?3.8f:5.6f,16.f);
         float h=clamp(s.width*.93f+29,44.f,164.f);
         float len=clamp(h*1.85f+272,340.f,535.f);
         cast(origin,origin+axis*h,.57f*(rx+ry),neck,1);
@@ -359,6 +368,12 @@ struct Scene{
             float lighting=.72f+.17f*seed+.14f*u.dot(light)/rx;
             V body=(V{209,138,66}+V{31,26,17}*seed)*lighting;
             float wet=sat(b.load/max(.01f,2.f/scale));
+            if(packed){
+                // A 10 micron oil shell on the last link is optically saturated.
+                V delta=b.pt[links]-b.pt[links-1];
+                float volume=pi*.04f*(2*b.tipRadius+.04f)*sqrtf(delta.dot(delta))/.14f;
+                wet=sat(b.load/max(.000001f,volume));
+            }
             V tip=b.color*(.85f+.13f*seed)+V{8,8,6};
             V lastColor;
             V lastPt;
@@ -386,6 +401,7 @@ struct Scene{
         // section into the tilted shaft without detaching the ferrule.
         V side=(fore*axis.z+V{0,0,1}*sqrtf(max(0.f,1-axis.z*axis.z))).unit();
         V A=normal*s.cr+side*s.sr,B=side*s.cr-normal*s.sr;
+        if(packed){A=across;B=along;}
         struct Ring{float dist,x,y;int mat;};
         vector<Ring> rings;
         auto clampRing=[&](float t,float r,int m){

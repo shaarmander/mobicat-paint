@@ -41,7 +41,7 @@ class Look:
 
 class Easel:
     """Local coordinates start at the top left. Four samples per board unit."""
-    def __init__(self,folder,side=200,ground=None):
+    def __init__(self,folder,side=200,ground=None,*,engine=ENGINE,setup=SETUP,env=None):
         if not isinstance(side,int) or not 16<=side<=500:raise ValueError('Side must be 16..500')
         if ground is not None and not re.fullmatch(r'[0-9a-fA-F]{6}',ground):
             raise ValueError('Supply a six-digit ground color')
@@ -63,11 +63,11 @@ class Easel:
             with self.scene.open('xb') as stream,self.log.open('wb') as log:
                 stream.write(struct.pack('<4sII',b'MPC6',1000,0))
                 stream.flush()
-                self.p=subprocess.Popen([ENGINE,'1000',os.devnull,'spatial','oil'],
+                self.p=subprocess.Popen([engine,'1000',os.devnull,'spatial','oil'],
                      stdin=subprocess.PIPE,stdout=stream,stderr=log,pass_fds=[sender],
-                     env=dict(os.environ,MOBICAT_VIEW_FD=str(sender)))
+                     env=dict(os.environ if env is None else env,MOBICAT_VIEW_FD=str(sender)))
         finally:os.close(sender)
-        self._write(PREFIX+SETUP+under)
+        self._write(PREFIX+setup+under)
 
     def _write(self,text):
         with self.score.open('a') as f:f.write(text)

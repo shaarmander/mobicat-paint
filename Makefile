@@ -82,3 +82,30 @@ test-practice: practice
 .PHONY: test-atelier
 test-atelier: practice
 	python3 -m unittest atelier.test_feedback
+
+.PHONY: tuft tuft-cuda test-tuft
+tuft: tuft-paint canvas-view
+tuft-paint: mobicat-paint.cpp $(wildcard *.h) practice/portrait.patch practice/station.h atelier/session.h $(wildcard tuft/*.h) tuft/physical.patch tuft/build.py
+	python3 tuft/build.py
+tuft-cuda: tuft
+	python3 -m tuft.compile
+test-tuft: tuft tuft-parity
+	MOBICAT_BACKEND=cpu ./tuft-parity
+	python3 -m unittest tuft.test_tuft
+tuft-parity: tuft/parity.cpp tuft/device.h tuft/kernel.h
+	$(CXX) $(CXXFLAGS) -ffp-contract=off $< -ldl -o $@
+.PHONY: test-tuft-cuda
+test-tuft-cuda: tuft-cuda tuft-parity
+	MOBICAT_BACKEND=cuda ./tuft-parity
+	python3 -m tuft.bench build/tuft-test
+
+.PHONY: tuft-film
+TUFT_DIR ?= build/tuft
+BACKEND ?= cpu
+tuft-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft)
+	python3 -m tuft.strokes $(TUFT_DIR) point blue filbert flat --backend $(BACKEND)
+	MOBICAT_BACKEND=$(BACKEND) python3 -m tuft.controls $(TUFT_DIR)
+	MOBICAT_BACKEND=$(BACKEND) python3 -m tuft.poppies $(TUFT_DIR)
+	python3 -m tuft.camera $(TUFT_DIR) filbert-new wide-new blue-old blue-new wet-new point-new flat-new
+	python3 -m tuft.audit $(TUFT_DIR)
+	python3 -m tuft.movie $(TUFT_DIR) $(TUFT_DIR)/films

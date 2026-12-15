@@ -1,0 +1,287 @@
+--- a/contact.h
++++ b/contact.h
+@@ -56,6 +56,28 @@
+         float run=sqrtf(max(0.f,len*len-rise*rise));
+         b=a+tangent*run;b.z=a.z+rise;
+     }
++    if(packed){
++        // A steep change in support can make the linear projection oscillate.
++        // Sweep the link upward, preserving its azimuth and physical length.
++        // Bracket the first feasible interval, then bisect against the mesh.
++        float lo=asinf(clamp(unit.z,-1.f,1.f));
++        auto point=[&](float phi){
++            return a+tangent*(len*cosf(phi))+V{0,0,len*sinf(phi)};
++        };
++        const float step=(1.57079632679f-lo)/12;
++        for(int k=1;k<=12;k++){
++            float hi=min(1.57079632679f,lo+step);
++            V clear=point(hi);
++            if(obstruction(a,clear,ra,rb).lift>0){lo=hi;continue;}
++            for(int j=0;j<14;j++){
++                float mid=.5f*(lo+hi);
++                V candidate=point(mid);
++                if(obstruction(a,candidate,ra,rb).lift>0)lo=mid;
++                else{hi=mid;clear=candidate;}
++            }
++            return clear;
++        }
++    }
+     return a+V{0,0,len};
+ }
+ void settleLinks(Hair &b,V direction)const{
+--- a/elastic.h
++++ b/elastic.h
+@@ -33,7 +33,7 @@
+     V local(int j,V moment)const{
+         return {dot3(moment,xaxis[j]),dot3(moment,yaxis[j]),dot3(moment,tangent[j])};
+     }
+-    void evolve(Hair &b,const FiberContacts::Forces &forces,float dt,float rollSpeed){
++    void evolve(Hair &b,const FiberContacts::Forces &forces,float dt,float rollSpeed,bool packed=false){
+         V force=forces[N],moment;
+         for(int j=N-1;j>=1;j--){
+             V contact=b.friction[j+1];
+@@ -42,7 +42,7 @@
+             V target=local(j,moment)*compliance[j];
+             target.z=target.z*1.6f-rollSpeed*.00014f;
+             float hz=88.f+79.f*b.bend[j];
+-            float damp=2.1f+.12f*sat(b.paintAt[j].h);
++            float damp=packed?4.f+6.f*sat(b.paintAt[j].h/(.045f*b.initial+.00001f)):2.1f+.12f*sat(b.paintAt[j].h);
+             // Backward Euler in angular coordinates. External torque is
+             // lagged by one sweep. Project normal constraints separately.
+             V v=(b.angular[j]+(bound3(target,.27f)-b.turn[j])*(dt*hz*hz))/
+--- a/mobicat-paint.cpp
++++ b/mobicat-paint.cpp
+@@ -80,6 +80,7 @@
+
+ #include "fiber-contact.h"
+ #include "elastic.h"
++#include "tuft/bundle.h"
+ #include "pigment-grid.h"
+ #include "filaments.h"
+ #include "local-oil.h"
+@@ -444,10 +445,22 @@
+             }
+ #ifdef CANVAS_3B
+ #ifdef OIL_STATION
+-            if(!study&&cmd=="preview"){session.branch(a,source);continue;}
++            if(!study&&cmd=="preview"){if(a.dense.gpu.enabled())throw runtime_error("Use cpu for fork previews");session.branch(a,source);continue;}
+             if(!study&&cmd=="look"){session.look(a,ss);continue;}
+             if(study&&cmd=="observe"){sample_window(a);continue;}
+ #endif
++            if(cmd=="tuft"){
++                string kind,tail;
++                if(started||!a.rack.empty()||!a.detail.sub||!(ss>>kind)||
++                    (kind!="packed"&&kind!="legacy"))throw runtime_error("tuft packed|legacy after oil_solver, before painting");
++                a.packed=a.detail.individual=kind=="packed";
++                a.diameterMM=a.lengthMM=0;
++                if(!(ss>>ws).eof()&&(!(ss>>a.diameterMM>>a.lengthMM)||ss>>tail||
++                    !(a.diameterMM>=.035f&&a.diameterMM<=.35f&&a.lengthMM>=1.5f&&a.lengthMM<=50)))
++                    throw runtime_error("optional diameter_mm and length_mm");
++                if(a.packed)a.dense.gpu.select();
++                continue;
++            }
+             if(cmd=="oil_solver"){
+                 int hz;string extra;
+                 if(started||a.detail.mesh.ready||!a.rack.empty()||!(ss>>hz)||ss>>extra||
+@@ -579,6 +592,22 @@
+         if(a.gesture.ms)throw runtime_error("unterminated gesture");
+         if(a.motion && fclose(a.motion))throw runtime_error("motion CSV write failed");
+         a.show(60);a.save(argv[2]);a.audit();
++        if(const char* file=getenv("MOBICAT_PROFILE")){
++            FILE *f=fopen(file,"wb");
++            if(!f)throw runtime_error("cannot write profile");
++            int d=a.detail.density;fwrite(&d,4,1,f);
++            for(auto &pair:a.detail.tiles){
++                int key=pair.first;
++                for(int j=0;j<1024;j++){
++                    auto &cell=pair.second.at(j);
++                    if(cell.depth()<=1.e-7f)continue;
++                    int xy[]={(key%1024)*32+j%32,(key/1024)*32+j/32};
++                    float h=cell.depth()*units::height*units::mm*1000;
++                    fwrite(xy,4,2,f);fwrite(&h,4,1,f);
++                }
++            }
++            fclose(f);
++        }
+         return 0;
+     }catch(exception &e){cerr<<"Line "<<line<<" - "<<e.what()<<'\n';return 1;}
+ }
+--- a/oil-brush.h
++++ b/oil-brush.h
+@@ -1,6 +1,7 @@
+ // Multirate coupling: the score, membrane and slow aging clock run at
+ // 1 kHz. Integrate the rods, contact, exchange and active flow at 1–4 kHz.
+ FiberContacts bundleContact;
++tuft::Bundle dense;
+ Menisci bridges;
+ LocalOil liquid;
+ vector<Elastic> rods3;
+@@ -27,6 +28,11 @@
+         float t=float(pass)/div;
+         V root=mix(previousRoot,handle,t),T=unit3(mix(lastAxis,axis,t));
+         V U=unit3(mix(lastAcross,across,t)),F=unit3(mix(lastForward,forward,t));
++        if(packed){
++            // A tilted ferrule still has a circular cross section in its own plane.
++            U=unit3(U-T*dot3(T,U));
++            F=unit3(cross3(T,U));
++        }
+         float spin=dot3(cross3(lastAcross,across),T)*1000;
+         active=0;
+         for(int i=0;i<int(hairs.size());i++){
+@@ -36,17 +42,33 @@
+             rod.init(b,root,U,F,T,span,s.flex);
+             rod.shape(b);
+         }
+-        if(tick)bundleContact.solve(hairs,dt,medium.cohesion);
++        if(tick){
++            if(packed)dense.solve(hairs,dt,medium.cohesion,bundleContact);
++            else bundleContact.solve(hairs,dt,medium.cohesion);
++        }
++        if(packed){
++            #pragma omp parallel for schedule(static) if(hairs.size()>96)
++            for(int i=0;i<int(hairs.size());i++){
++                auto &b=hairs[i];auto &rod=rods3[i];
++                if(tick)rod.evolve(b,bundleContact.forces[i],dt,spin,true);
++                rod.constrain(b,[&](V p){return surfaceAt(p);},dt);
++                settleLinks(b,F);
++            }
++        }
+         for(int i=0;i<int(hairs.size());i++){
+             auto &b=hairs[i];auto &rod=rods3[i];
+-            if(tick)rod.evolve(b,bundleContact.forces[i],dt,spin);
+-            rod.constrain(b,[&](V p){return surfaceAt(p);},dt);
+-            settleLinks(b,F);
++            if(!packed){
++                if(tick)rod.evolve(b,bundleContact.forces[i],dt,spin);
++                rod.constrain(b,[&](V p){return surfaceAt(p);},dt);
++                settleLinks(b,F);
++            }
+             float weights[N+1]={},sum=0,maxWeight=0;
+             int leading=0,links=0;
+             for(int j=2;j<=N;j++){
+                 float sep=b.x[j].z-b.radius(j,1)-surfaceAt(b.x[j]);
+-                float w=sat(1-sep/(.15f+min(.28f,.013f*span)));
++                float wick=min(.075f,sqrtf(b.paintAt[j].h*units::height/(3.14159265f*b.rest)+
++                                     b.radius(j,1)*b.radius(j,1))-b.radius(j,1));
++                float w=sat(1-sep/(packed?.006f+wick:.15f+min(.28f,.013f*span)));
+                 w=w*w*(.6f+.4f*j/N);
+                 weights[j]=w;sum+=w;
+                 if(w>.05f)links++;
+@@ -90,7 +112,14 @@
+                     float before=ink.h;
+                     float dose=(span>=50?1.45f:span>=20?1.96f:span>=6?1.77f:1.69f)*alpha*b.grip*span/hairs.size()*force*(55*dt+.92f*distance);
+                     float patch=b.radius(j,1)+min(1.79f,.046f*span)+.068f;
+-                    int steps=1+int(distance/max(.18f,.63f*patch));
++                    if(packed){
++                        patch=b.radius(j,1);
++                        // Wetted arc times swept distance or short dwell flux.
++                        float wet=sat(ink.h/(.03f+2*patch*b.rest));
++                        float flux=(.127f+.30f*ink.state.body)*wet;
++                        dose=alpha*b.grip*2*patch*(distance+3*dt)*flux*sat(4.5f*force/(patch*patch*15+.018f));
++                    }
++                    int steps=1+int(distance/(packed?max(.018f,.76f*patch):max(.18f,.63f*patch)));
+                     for(int k=0;k<steps;k++){
+                         V center=mix(old,p,(k+.5f)/steps);
+                         detail.paintPatch(center,patch,dose/steps,ink,s.pickup*.38f*paint.pickup,
+@@ -101,7 +130,7 @@
+             }
+             for(int j=N;j>0;j--){
+                 Film &src=b.paintAt[j-1],&dst=b.paintAt[j];
+-                float cap=j==N?6:b.initial*.045f;
++                float cap=j==N?(packed?.10f*b.initial:6):b.initial*.045f;
+                 float feed=min(src.h,-expm1f(-1100*dt*b.wick)*max(0.f,cap-dst.h));
+                 dst.receive(src.k,feed,src.state);src.h-=feed;
+             }
+@@ -121,6 +150,8 @@
+     return active;
+ }
+ void oilReport()const{
++    if(packed)fprintf(stderr,"TUFT backend=%s links=%lld exchanged=%lld exchanged_uL=%.8g max_overlap_um=%.7g\n",
++        dense.gpu.enabled()?"cuda":"cpu",dense.linksSolved,dense.moves,dense.moved*units::microliter,dense.penetration*250);
+     if(liquid.enabled)fprintf(stderr,"LOCAL packets=%d peak=%d steps=%d overlap_pairs=%lld low_angle=%.4g high_angle=%.4g input=%.8g brush=%.8g film=%.8g residual=%.8g\n",
+         liquid.formed,liquid.peak,liquid.substeps,liquid.crossPairs,liquid.loAngle,liquid.hiAngle,
+         liquid.withdrawn,liquid.returned,liquid.deposited,liquid.volume());
+--- a/oil-film.h
++++ b/oil-film.h
+@@ -10,10 +10,10 @@
+ void paintPatch(V pos,float radius,float dose,Film &ink,float grab,
+                 V reaction,float force,double &spent,double &taken){
+     int d=density;
+-    float area=1.f/(d*d),r=max(.49f,1.3f*radius),r2=r*r;
++    float area=1.f/(d*d),r=individual?radius:max(.49f,1.3f*radius),r2=r*r;
+     float cx=pos.x*d,cy=pos.y*d;
+     int x0=floorf(cx-r*d),x1=floorf(cx+r*d),y0=floorf(cy-r*d),y1=floorf(cy+r*d);
+-    int n=r*d>3?1:2;
++    int n=individual?clamp(int(ceilf(1.7f/(r*d))),2,32):(r*d>3?1:2);
+     float norm=0,center=mesh.at(pos);
+     weights.clear();
+     for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+--- a/pigment-grid.h
++++ b/pigment-grid.h
+@@ -47,7 +47,7 @@
+ struct PigmentGrid {
+     int density=16,ms=0,sub=0,refined=0;
+     Binder recipe;
+-    bool coating=false;
++    bool coating=false,individual=false;
+     double impulse=0,tangentImpulse=0;
+     float minStructure=1,dt=.001f;
+     long long quadrature=0;
+--- a/rack.h
++++ b/rack.h
+@@ -86,7 +86,7 @@
+     if(!rack.count(name)&&rack.size()>=32)throw runtime_error("brush rack full");
+     auto &t=rack[name];
+     if(t.width){
+-        if(t.width!=d || t.shape!=shape || t.material!=material || t.wear!=wear || (!t.pad() && forced && forced!=int(t.bundle.size())))
++        if(t.width!=d || t.shape!=shape || t.material!=material || t.wear!=wear || (!packed && !t.pad() && forced && forced!=int(t.bundle.size())))
+             throw runtime_error("use another name for a different tool specification");
+     }else{
+         t.last=clock;t.width=d;
+@@ -155,7 +155,7 @@
+             input+=left;
+             for(int j=N;j>0;j--){
+                 Film &cell=b.paintAt[j];
+-                float cap=j==N?6*scale:b.initial*.066f;
++                float cap=j==N?(packed?.10f*b.initial:6*scale):b.initial*.066f;
+                 float fill=min(left,max(0.f,cap-cell.h));
+                 #ifdef CANVAS_3B
+                 cell.receive(charge,fill,detail.recipe);
+@@ -183,7 +183,9 @@
+     }
+ }
+
++#include "tuft/pack.h"
+ void buildBrush(Tool &t,float span){
++    if(packed){manufacture(t,span);return;}
+     Head head=headSpec(t.shape);
+     int count=forced?forced:clamp(int(2.28f*span*head.density)+4,16,3200);
+     t.reach=max(5.f,span*head.length+2*scale);
+--- a/reel.h
++++ b/reel.h
+@@ -19,6 +19,7 @@
+     V dir={-axis.x,-axis.y,0};
+     dir=dir/max(dir.length(),.00001f);
+     V normal={-dir.y,dir.x,0},across=normal*cosf(r)+dir*sinf(r),forward=dir*cosf(r)-normal*sinf(r);
++    if(packed){across=unit3(across-axis*dot3(axis,across));forward=unit3(cross3(axis,across));}
+     float rootZ=h-axis.z*tool->reach;
+     for(const auto &b:tool->bundle){
+         V tangent=axis+across*b.slant+forward*b.rake;
+@@ -44,6 +45,7 @@
+     V dir={-s.axis.x,-s.axis.y,0};
+     dir=dir/max(dir.length(),.00001f);
+     V normal={-dir.y,dir.x,0},across=normal*s.cr+dir*s.sr,forward=dir*s.cr-normal*s.sr;
++    if(packed){across=unit3(across-s.axis*dot3(s.axis,across));forward=unit3(cross3(s.axis,across));}
+     for(auto &b:tool->bundle){
+         if(s.phase==1)fwrite(b.x,sizeof(V),N+1,stdout);
+         else{
+--- a/solve.h
++++ b/solve.h
+@@ -21,6 +21,7 @@
+         if(built)L=tool->reach;
+         float maxPush=.123f*L;
+         if(built)maxPush=L*(.11f+.81f*headSpec(tool->shape).crown);
++        if(packed)maxPush=min(maxPush,.285f*span+.38f);
+         float phi=s.roll*.017453293f,cr=cosf(phi),sr=sinf(phi);
+         float incline=.30f+.46f*s.tilt;
+         float lean=sinf(incline),vertical=cosf(incline);

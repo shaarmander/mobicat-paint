@@ -1,5 +1,7 @@
 # Mobicat Paint
 
+[Milestone 5 · Inside an oil brush](MILESTONE5.md) · Run the packed oil brushes, compare measured strokes, render *Poppies* and test the experimental RTX 5080 contact backend.
+
 [Milestone 4 · An oil painter with feedback](MILESTONE4.md) · Try strokes on copies of the wet canvas, compare the results, and carry a lesson from a seascape into a cat portrait. Includes reproducible 3D films.
 
 [4A and 4B · Learning the brush](PRACTICE.md) · Use the calibrated oil brushes, run the 16 paired tests and film the new sleeping cat sketch.
