@@ -40,6 +40,19 @@ The packed solver remains selectable. `MOBICAT_COUPLING=on` runs the 5.1 baselin
 
 Use the peaks at transfer and after transport for the measured residuals. The force prediction is taken earlier. A low final peak can hide a poor transfer. A recorded frame also samples only part of the simulation. The audit expresses residual depths in µm and compares the four scripted loads against a 1 µm goal. This is a numerical tolerance study. No optical measurements of actual brushes were made.
 
+### CPU reference results
+
+All four paired strokes met the 1 µm criterion at both stages. Each row compares the same scripted gesture and packing. The adaptive flat needed 153 additional substeps and 153 restarts of the wider constraint sweep. The earlier five-wave variant peaked at 49.13 µm during transfer, even though it reached 0.823 µm after transport.
+
+| Brush | Hairs | 5.1 at transfer (µm) | Adaptive at transfer (µm) | Adaptive after oil (µm) | Checks per stage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Liner | 19 | 0.721 | 0.468 | 0.353 | 186 |
+| Round | 276 | 0.840 | 0.579 | 0.518 | 231 |
+| Filbert | 1,260 | 6.784 | 0.823 | 0.720 | 176 |
+| Flat | 1,616 | 109.385 | 0.825 | 0.824 | 404 |
+
+The separate geometry scan found a maximum of 0.817 µm across 4,654,080 saved flat link samples. The quarter-second flat gesture took 1,232 s on a shared CPU with five OpenMP threads, including the two live checks and scene capture. The studio painting run took 57 s on the same shared machine for 713 strokes, including trials and recording its compact replay. This excludes the packed calibration experiments and video rendering. The two timings describe different workloads.
+
 ## 5.3 · GPU work
 
 ```sh
