@@ -23,9 +23,9 @@ function orient(node,forward,back){
   const y=forward.clone().normalize(),z=projectNormal(back,y);
   node.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));
 }
-export function pose(tool,load,lift=0){
+export function pose(tool,load,lift=0,state=null){
   const force=Math.min(1,Math.max(0,load)),fine=tool==='liner'||tool==='round';
-  const height=(fine?174:tool==='knife'?222:202)+force*3;
+  const height=(fine?174:tool==='knife'?222:202)+force*3+(state?state[2]*U:0);
   const bend=force*.07+(tool==='knife'?.065:0);
   const fold=new T.Quaternion().setFromAxisAngle(Y,bend);
   const pivot=v(1,26,0);
@@ -45,7 +45,7 @@ export function pose(tool,load,lift=0){
       const angle=rad*(q.angle+(i===0?-1.1:1.15)*force);
       const radius=(16-6*(height+q.at*U-58)/417)/U;
       const normal=side.clone().multiplyScalar(Math.cos(angle)).addScaledVector(over,Math.sin(angle));
-      end=grip.clone().addScaledVector(along,q.at).addScaledVector(normal,radius+q.r[2]-.07*force);
+      end=grip.clone().addScaledVector(along,q.at).addScaledVector(normal,radius+q.r[2]-(state?Math.min(.21,state[5+i]/22):.07*force));
       pad=normal.multiplyScalar(-1);
       axis.applyAxisAngle(X,(force-.45)*(i===0?.07:.045));
     }
@@ -148,8 +148,8 @@ export function mountHand(hand,{group,mat,cyl,box,oval}){
     }
     return link;
   }));
-  return function articulate(kind,load,lift,roll,phase){
-    const {height,fold,pivot:center,chains}=pose(kind,load,lift);
+  return function articulate(kind,load,lift,roll,phase,state=null){
+    const {height,fold,pivot:center,chains}=pose(kind,load,lift,state);
     hand.position.z=height;
     hand.rotation.z=.49+.07*Math.sin(phase*.8)+.002*roll;
     pivot.position.copy(center);pivot.quaternion.copy(fold);wing.position.copy(center).negate();
@@ -173,8 +173,8 @@ export function mountHand(hand,{group,mat,cyl,box,oval}){
 }
 
 // Coordinates of joint centers in the tool frame for offline checks.
-export function axes(tool,load,lift){
-  const {chains,height}=pose(tool,load,lift);
+export function axes(tool,load,lift,state=null){
+  const {chains,height}=pose(tool,load,lift,state);
   return chains.map(({points,r})=>({
     points:points.map(p=>{
       const q=p.clone().sub(grip).applyMatrix4(handLocal).multiplyScalar(U);

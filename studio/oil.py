@@ -20,7 +20,7 @@ lib.create.restype = P
 lib.release.argtypes = [P]
 lib.release.restype = None
 lib.fail.restype = ct.c_char_p
-lib.stroke.argtypes = [P] * 5
+lib.stroke.argtypes = [P] * 6
 lib.snapshot.argtypes = [P] + [ct.c_int] * 4 + [P, ct.c_int]
 
 
@@ -81,6 +81,10 @@ class Mark:
     roll: float = 0
     group: str = ""
     speed: float = 105.0
+    binder: float = 0.31
+    drytime: float = 54000
+    scatter: float = 1
+    robot: object = None
 
     @property
     def width(self):
@@ -136,7 +140,9 @@ class Trace:
 
 
 class Board:
-    def __init__(self, side=1024, span=1000, opacity=0.135):
+    def __init__(self, side=1024, span=1000, opacity=0.135, solver="guide"):
+        self.quality = ("guide", "dense", "fine").index(solver)
+        self.solver = solver
         if not 32 <= side <= 4096 or span <= 0:
             raise ValueError("Canvas dimensions")
         self.side = side
@@ -167,8 +173,8 @@ class Board:
         if not self.ptr:
             raise RuntimeError("Closed")
         x, y, w, h = box
-        a = np.empty((h, w, 38), "f") if restore is None else np.ascontiguousarray(restore, dtype="f")
-        if a.shape != (h, w, 38):
+        a = np.empty((h, w, 44), "f") if restore is None else np.ascontiguousarray(restore, dtype="f")
+        if a.shape != (h, w, 44):
             raise ValueError("Snapshot dimensions")
         check(lib.snapshot(self.ptr, x, y, w, h, a.ctypes.data, int(restore is not None)))
         return a
@@ -215,14 +221,25 @@ class Board:
             np.array([self.side, *box, len(p), tool, seed], dtype="i").tobytes()
             + np.array(controls, "f").tobytes()
         )
-        if len(cmd) != 416 or not np.isfinite(controls).all():
+        from .medium import ferrule
+
+        roots, shape = ferrule(m.tool if self.quality else "knife")
+        if not (0 <= m.binder <= 1 and 0 < m.drytime <= 1.0e10 and 0 < m.scatter <= 20):
+            raise ValueError("Invalid oil recipe")
+        cmd += np.array([len(roots), self.quality], "i").tobytes()
+        cmd += np.array([*shape, m.binder, m.drytime, m.scatter], "f").tobytes()
+        if len(cmd) != 448 or not np.isfinite(controls).all():
             raise ValueError("Invalid parameters")
         out = np.empty((b - y, a - x, 17), "f")
         guides = np.empty((len(p), 64, 4), "f")
         if trial:
             saved = self.saved(box)
         try:
-            check(lib.stroke(self.ptr, cmd, p.ctypes.data, out.ctypes.data, guides.ctypes.data))
+            check(
+                lib.stroke(
+                    self.ptr, cmd, p.ctypes.data, out.ctypes.data, guides.ctypes.data, roots.ctypes.data
+                )
+            )
         finally:
             if trial:
                 self.saved(box, saved)
@@ -251,6 +268,11 @@ class Board:
                     self.clock,
                 )
         return v
+
+    def wait(self, seconds):
+        if not np.isfinite(seconds) or seconds < 0:
+            raise ValueError("Waiting time")
+        self.clock += seconds
 
     def volume(self):
         return float(self.depth.sum(dtype=float) * 0.001 * (self.pitch * 0.25) ** 2)

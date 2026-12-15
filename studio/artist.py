@@ -98,7 +98,10 @@ class PaintBox:
             dose = m.load * 0.001 * 0.25**2 * m.width * length * 0.61
             use.paint = (spectrum(m.paint) * dose + tank.k * residue) / (residue + dose)
         budget = residue + self.available
-        if use.load:
+        # A stroke cannot lay more than the per-cell cap on the entire
+        # canvas. Avoid an expensive speculative pass when fully funded.
+        bound = 220.0 * 0.001 * (b.side * b.pitch * 0.25) ** 2
+        if use.load and budget < bound:
             trial = b.mark(use, trial=True)
             if trial.ink > budget:
                 lo = 0.0

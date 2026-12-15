@@ -6,6 +6,11 @@ const data=JSON.parse(document.getElementById('take').textContent), strokes=data
 const $=id=>document.getElementById(id), film=location.search.includes('film');
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Z=V(0,0,1),Y=V(0,1,0);
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>clamp(x)**2*(3-2*clamp(x)),lerp=(a,b,t)=>a+(b-a)*t;
+if(data.title){
+ document.title=data.title+' · Mobicat Paint';
+ document.querySelector('header b').textContent=data.title.replace('-', ' ');
+ document.querySelector('header span').textContent='Mobicat Paint  /  12';
+}
 let seed=67;function rng(){seed=seed*16807%2147483647;return seed/2147483647}
 const world=new T.Scene(),cam=new T.PerspectiveCamera(31,1,3,9800);
 world.background=new T.Color(0x30221e);
@@ -86,9 +91,11 @@ const slab=canvas(384,384),sl=slab.getContext('2d'),stone=map(slab);
 function clearSlab(){sl.fillStyle='#cabbad';sl.fillRect(0,0,384,384)}
 clearSlab();
 surface(palettes,0,-4,33.5,352,352,mat(0xffffff,{map:stone}));
+const tools=[],wells=[];
 let piles=[0x132f53,0x356689,0x9c3630,0xf18522,0xfac76f,0xffedbd];
+if(data.wells)piles=data.wells.map(c=>parseInt(c,16));
 piles.forEach((col,i)=>{
- const g=group(palettes);g.position.set(-133+134*(i%3),i<3?253:-225,34);
+ const g=group(palettes);wells.push(g);g.position.set(-133+134*(i%3),i<3?253:-225,34);
  let m=mat(col,{shininess:23,specular:0x5c5350});
  for(let k=0;k<5;k++){
     let o=oval(g,V(k*6-9,13*Math.cos(k*2),5),[29+rng()*12,20,5+rng()*10],m);
@@ -102,7 +109,7 @@ for(let j=0;j<3;j++){
  let o=mesh(new T.TorusGeometry(86-j*2,3.1,8,48),gold,cup);o.position.z=132-j*11;
 }
 for(let j=0;j<5;j++){
- let g=group(cup);g.position.z=135;g.rotation.x=-.42+j*.21;g.rotation.y=-.26+j*.17;
+ let g=group(cup);tools.push(g);g.position.z=135;g.rotation.x=-.42+j*.21;g.rotation.y=-.26+j*.17;
  cyl(g,V(0,0,-70),V(0,0,201),9,15,[dark,teal,ox][j%3]);
  cyl(g,V(0,0,201),V(0,0,270),16,14,gold);
  cyl(g,V(0,0,270),V(0,0,335),14,3,cut);
@@ -130,7 +137,7 @@ const towel=group();towel.position.set(-721,36,-38);towel.rotation.z=.12;
 for(let k=0;k<4;k++)box(towel,V(k*5,k*4,k*14),[282,723,22],mat(0xb5a186),10);
 for(let x of [-99,93,105])box(towel,V(x,10,55),[5,700,1.5],mat(0x544335));
 for(let j=0;j<3;j++){
- const g=group(towel);g.position.set(-63+j*75,-250,71);
+ const g=group(towel);tools.push(g);g.position.set(-63+j*75,-250,71);
  g.rotation.z=.07*(j-1);
  cyl(g,V(),V(0,470,0),6,12,[teal,ox,dark][j]);
  cyl(g,V(0,470,0),V(0,535,0),14,15+j*2,metal);
@@ -167,7 +174,9 @@ function positionBrush(evt,tip,dir,width,lift,load,drag,t,base=0,lanes=null){
  const wmax=Math.max(...evt.p.map(k=>k[2]));
  let size=Math.max(4.5,Math.min(118,wmax)),sw=(big?.45:.34)*size;
  let bend=(14+.14*size)*load+drag;
- const shaft=V(.78+.12*Math.sin(t),-.46+.14*dir.y,1.05+.28*load).normalize();
+ const state=evt.dynamics;
+ const shaft=V(.78+.12*Math.sin(t)+(state?state[4]:0),-.46+.14*dir.y,1.05+.28*load).normalize();
+ if(state)shaft.applyAxisAngle(Z,state[3]*.23);
  const focus=tip.clone().add(V(0,0,lift));
  let axisX=V(-dir.y,dir.x,0);
  if(axisX.y<0)axisX.negate();
@@ -176,13 +185,13 @@ function positionBrush(evt,tip,dir,width,lift,load,drag,t,base=0,lanes=null){
  const root=focus.clone().addScaledVector(shaft,(rag?62:knife?92:78+size*.41)*(1-.19*load))
               .addScaledVector(dir,bend);
  root.z=Math.max(base+sw*.69+21,root.z);
- rig.visible=true;rig.position.copy(root);rig.quaternion.setFromUnitVectors(Z,shaft);
+ rig.visible=true;handle.visible=true;rig.position.copy(root);rig.quaternion.setFromUnitVectors(Z,shaft);
  handle.rotation.z=Math.atan2(across.clone().applyQuaternion(rig.quaternion.clone().invert()).y,
                                across.clone().applyQuaternion(rig.quaternion.clone().invert()).x);
  socket.scale.set(Math.max(.73,sw/22),1,big?.56:.87);
  stick.material=kind==='liner'?ox:kind==='round'?dark:teal;
  blade.visible=knife;pad.visible=rag;hairs.visible=!knife&&!rag;
- articulate(kind,load,lift,evt.roll,t);
+ articulate(kind,load,lift,evt.roll,t,state);
  if(knife||rag){
     const obj=knife?blade:pad;
     const local=rig.worldToLocal(focus.clone()),len=local.length();
@@ -238,11 +247,70 @@ function reset(){
  height.fillStyle='#000';height.fillRect(0,0,data.side,data.side);depthMap.needsUpdate=true
 }
 reset();
+// Timing within a replay mark. Flights include explicit park, wipe,
+// pickup and palette contacts. Fast-forward still commits every crop.
+function interpolate(rows,t){
+ let j=1;while(j<rows.length-1&&rows[j][0]<t)j++;
+ const a=rows[j-1],b=rows[j],u=clamp((t-a[0])/Math.max(.00001,b[0]-a[0]));
+ return a.map((x,k)=>typeof x==='number'?lerp(x,b[k],u):x)
+}
+// Station occupancy follows the same travel event as the hand. The
+// first three tools are stored flat, the remaining four in the pot.
+const slots={liner:5,round:6,filbert:7,flat:0,fan:1,knife:2,cloth:3};
+function station(tool,ink=null,loading=0){
+ if(!data.title)return;
+ const selected=slots[tool];
+ tools.forEach((obj,n)=>obj.visible=n!==selected);
+ wells.forEach(g=>g.scale.z=1);
+ if(ink&&loading>0){
+   let well=wells.reduce((a,b)=>a.position.distanceTo(ink)<b.position.distanceTo(ink)?a:b);
+   well.scale.z=1-.26*loading
+ }
+}
+function elapsed(at,seconds){
+ if(at>=N)return N;
+ const i=Math.floor(at),f=at-i,ev=strokes[i];
+ const travel=ev.robot.travel.at(-1)[0],d=Math.max(.04,ev.t);
+ const time=(f<.24?f*travel/.24:travel+(f-.24)*d/.76)+seconds;
+ if(time>=travel+d)return elapsed(i+1,time-travel-d);
+ return i+(time<travel?.24*time/travel:.24+.76*(time-travel)/d)
+}
+function travel(e,i,t){
+ const route=e.robot.travel,end=route[route.length-1][0],time=t*end;
+ const sample=interpolate(route,time);
+ const prev=i?strokes[i-1]:e;
+ const take=route.find(row=>row[4]==='take');
+ const park=route.find(row=>row[4]==='park');
+ const empty=park&&take&&time>park[0]&&time<take[0];
+ const evt=take&&time<take[0]?prev:e;
+ const [,x,y,z]=sample;
+ const load=route.find(r=>r[4]==='load');
+ const near=load?clamp(1-Math.abs(load[0]-time)*5):0;
+ const wipe=route.filter(r=>r[4]==='wipe');
+ const wiping=wipe.length===2&&time>=wipe[0][0]&&time<=wipe[1][0];
+ const tip=V(x,y,z);
+ station(empty?null:evt.tool,palettes.worldToLocal(tip.clone()),near);
+ if(wiping)wipeKnife((time-wipe[0][0])/(wipe[1][0]-wipe[0][0]));
+ const width=Math.max(...evt.p.map(k=>k[2]));
+ let dir=V(1,.07,0).normalize();
+ const from=prev.p,to=e.p;
+ const orientation=(p,q)=>V(q[0]-p[0],p[1]-q[1],0).normalize();
+ if(t<.24)dir=orientation(from[from.length-2],from[from.length-1]).lerp(dir,ease(t/.24)).normalize();
+ if(t>.76)dir.lerp(orientation(to[0],to[1]),ease((t-.76)/.24)).normalize();
+ let w=.52*width;
+ if(t<.25)w=lerp(from[from.length-1][2],w,ease(t*4));
+ if(t>.75)w=lerp(w,to[0][2],ease((t-.75)*4));
+ stamp.value.set(0,0,0);
+ const lift=12*(1-Math.max(near,wiping?1:0));
+ positionBrush(evt,tip,dir,w,lift,wiping?.54:near*.72,0,i+t*.24,tip.z);
+ if(empty){handle.visible=blade.visible=pad.visible=hairs.visible=false}
+}
 let preview=null;
 async function replay(at){
  let i=Math.min(N-1,Math.floor(at)),f=at-i;
  if(preview){ctx.putImageData(preview.raw,preview.x,preview.y);height.putImageData(preview.hmap,preview.x,preview.y);preview=null}
  if(at>=N){
+    station(null);
     height.drawImage(heights,0,0);depthMap.needsUpdate=true;ctx.drawImage(finish,0,0);pic.needsUpdate=true;stored=N;rig.visible=false;hairs.visible=false;
     stamp.value.set(0,0,0);return
  }
@@ -252,6 +320,15 @@ async function replay(at){
     height.drawImage(im,0,h*2,w,h,x,y,w,h);ctx.drawImage(im,0,0,w,h,x,y,w,h);stored=j
  }
  let e=strokes[i],p=e.p,im=await crop(i),[x,y,w,h]=e.b;
+ if(e.robot){
+    if(f<.24){
+        pic.needsUpdate=true;depthMap.needsUpdate=true;
+        travel(e,i,f/.24);return
+    }
+    station(e.tool);
+    f=(f-.24)/.76;
+    e={...e,dynamics:interpolate(e.robot.force,f)};
+ }
  const raw=ctx.getImageData(x,y,w,h);
  const hmap=height.getImageData(x,y,w,h);
  preview={x,y,raw,hmap};
@@ -272,6 +349,8 @@ async function replay(at){
  let k=a.map((n,q)=>lerp(n,b[q],t));
  const tip=V(k[0]-500,500-k[1],.15),dir=V(b[0]-a[0],a[1]-b[1],0).normalize();
  let push=clamp(k[2]/Math.max(...p.map(z=>z[2]))*e.force);
+ if(e.dynamics)push=clamp(e.dynamics[1]/.696);
+ if(e.dynamics)push*=ease(f/.045)*ease((1-f)/.05);
  // 64 actual guide histories. The small fan of 3D filaments within
  // each lane is decorative. Each follows its own transverse guide.
  const memory=e.memory??=atob(e.lanes);
@@ -364,10 +443,10 @@ async function render(at,c=null,pal=null){
  gl.render(world,cam);
  if(!film){
     status.textContent=at<0?'Palette':Math.min(N,1+Math.floor(at))+' / '+N;
-    slide.value=at;$('label').textContent=at<0?(at< -3?'knife':at< -2?'wipe':'filbert'):at>=N?'Finished oil':strokes[Math.floor(at)].tool;
+    slide.value=at;$('label').textContent=at<0?(at< -3?'knife':at< -2?'wipe':'filbert'):at>=N?'Finished oil':data.title&&at%1<.24?'Travel':strokes[Math.floor(at)].tool;
  }
 }
-function toggle(){play=!play;$('run').textContent=play?'Pause':'Play';if(play&&pos>=N)pos=-6;dirty=true}
+function toggle(){play=!play;$('run').textContent=play?'Pause':'Play';if(play&&pos>=N)pos=data.title?0:-6;dirty=true}
 async function init(){
  resize();stain=await texture(data.cloth);wipeKnife(1);heights=await texture(data.relief);slabs=await Promise.all(data.slabs.map(texture));finish=await texture(data.finish);palette=await texture(data.palette);
  sl.drawImage(palette,0,0,384,384);stone.needsUpdate=true;
@@ -385,10 +464,11 @@ async function init(){
  };
  window.relight=on=>{if(Boolean(on)!==enhanced)$('texture').onclick()};
  if(film){window.ready=true;return}
- slide.min=-6;slide.max=N;pos=N;
+ slide.min=data.title?0:-6;slide.max=N;pos=N;
  slide.oninput=()=>{if(play)toggle();pos=+slide.value;dirty=true};
+ if(data.title)$('speed').add(new Option('Clock','clock'));
  $('run').onclick=toggle;
- $('back').onclick=()=>{pos=-6;dirty=true};
+ $('back').onclick=()=>{pos=data.title?0:-6;dirty=true};
  $('home').onclick=()=>closeUp(false);
  $('grip').onclick=()=>{
      if(play)toggle();
@@ -401,7 +481,7 @@ async function init(){
  let last=0;
  async function frame(t){
     let dt=Math.min(.095,(t-last)*.001);last=t;
-    if(play){pos=Math.min(N,pos+dt*(gripView?Math.min(.45,Number($('speed').value)):pos<0?Math.min(1,Number($('speed').value)):Number($('speed').value)));if(pos>=N)toggle();dirty=true}
+    if(play){pos=$('speed').value==='clock'?elapsed(pos,dt):Math.min(N,pos+dt*(gripView?Math.min(.45,Number($('speed').value)):pos<0?Math.min(1,Number($('speed').value)):Number($('speed').value)));if(pos>=N)toggle();dirty=true}
     if(dirty&&!busy){dirty=false;busy=true;await render(pos);busy=false}
     requestAnimationFrame(frame)
  }

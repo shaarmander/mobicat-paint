@@ -41,3 +41,16 @@ for(const tool of names){
 console.log({count,worstGap,deepest,minSpan});
 assert(minSpan>0);
 assert(deepest<.5);
+// Recorded grip samples use mm of axial slip and independent pad forces.
+let motorCases=0;
+for(const tool of names)for(const slip of [0,.75,4])for(const f of [.2,1.4,3.8]){
+  const state=[0,.6,slip,0,.01,f,f*.82,f*1.12];
+  const fingers=axes(tool,.85,0,state);
+  for(let i=0;i<3;i++){
+    const {points,radii}=fingers[i],p=points[3];
+    const gap=Math.hypot(p.x,p.y)-shaft(p.z)-radii[2];
+    assert(Math.abs(gap+Math.min(.21,state[5+i]/22)*2.32)<1e-6)
+  }
+  motorCases++
+}
+console.log({motorCases})

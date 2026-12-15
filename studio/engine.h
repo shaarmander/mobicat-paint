@@ -1,5 +1,5 @@
 // One source for the CPU reference and the sm_120 studio kernels. The studio
-// model integrates columns of guide hairs, not all the packed shaft pairs.
+// board supports both guide columns and a reduced packed contact model.
 // World lengths in drawing units (one unit = 0.25 mm), film heights in um.
 #pragma once
 #ifdef __CUDACC__
@@ -14,6 +14,7 @@ struct Oil {float h,k[B];};
 struct Cell {
     Oil layer[L];
     float tooth,dent,structure,cure,stamp,pressure,dx,dy;
+    float skin,binder,drytime,scattering,stiffness,threshold;
 };
 struct Knot {float x,y,w,t,ux,uy;};
 struct Guide {float off,pressure,drag,speed;};
@@ -22,6 +23,8 @@ struct Cmd {
     int side,x,y,w,h,count,tool,seed;
     float pitch,clock,load,force,grain,grab,body,yield,drag,set,turn,width,cap,opacity;
     float k[B],other[B],profile[G];
+    int hairs,quality;
+    float half,gauge,longest,binder,drytime,scattering;
 };
 struct Bin {int lo,hi;};
 F float sat(float a){return fminf(1.f,fmaxf(0.f,a));}
@@ -62,7 +65,10 @@ F float fluid(float stress,float yield,float body,float lambda){
 F void prepare(Cell &a,float clock){
     float dt=fmaxf(0,clock-a.stamp);
     a.structure=1-(1-a.structure)*expf(-dt/3.2f);
-    a.cure=1-(1-a.cure)*expf(-dt/14400.f);
+    if(a.drytime>0){
+        a.skin=1-(1-a.skin)*expf(-dt/a.drytime);
+        a.cure=1-(1-a.cure)*expf(-dt/(9*a.drytime));
+    }else a.cure=1-(1-a.cure)*expf(-dt/14400.f);
     a.stamp=clock;
 }
 // A damped generalized bend per guide, with a moving rest shape.
@@ -117,7 +123,9 @@ F void bins(int id,const Knot* p,Bin* z,Cmd c){
     }
     z[id]={lo,hi};
 }
-F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* out,Cmd c){
+#include "dense.h"
+#include "volume.h"
+F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* out,Cmd c,const Line* lines){
     int x=id%c.w+c.x,y=id/c.w+c.y,idx=y*c.side+x;
     auto& a=grid[idx];
     Pixel& o=out[id];
@@ -150,6 +158,13 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     float t=lerp(p[i].t,p[i+1].t,f);
     float shear=lerp(a0.drag,b0.drag,u);
     float pressure=lerp(a0.pressure,b0.pressure,u);
+    if(c.hairs){
+        float x1=sat(.5f+.5f*lateral)*(D-1.001f);
+        int j=int(x1);
+        const Line* v=lines+i*D+j;
+        pressure=lerp(lerp(v->force,v[1].force,x1-j),lerp(v[D].force,v[D+1].force,x1-j),f);
+        shear=lerp(lerp(v->lag,v[1].lag,x1-j),lerp(v[D].lag,v[D+1].lag,x1-j),f);
+    }
     float shift=lerp(q[i*G].off,q[i*G+G-1].off,.5f);
     shift+=.20f*tanhf(c.set/rad)*cosf(c.turn*.01745329f)*(1-t);
     float rounded=sinf(c.turn*.01745329f);
@@ -166,12 +181,15 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     float flicker=lerp(noise(lane,c.seed),noise(lane+1,c.seed),u)-.5f;
     float filament=sinf(striation)+.6f*cosf(striation*2.435f);
     float grain=c.grain*(.15f*filament+.011f*(a.tooth-5)+.55f*flicker+.06f*(noise(idx,c.seed)-.5f));
+    if(c.hairs)grain=c.grain*(.23f*(pressure-.8f)+.034f*(a.tooth-5)+.12f*flicker+.08f*(noise(idx,c.seed)-.5f));
     float mask=sat((1.f-edge+.13f*grain)*fminf(10.f,rad/c.pitch+1.1f));
     if(mask<=0)return;
     prepare(a,c.clock);
     float P=c.force*mask*pressure;
     float stress=24+101*P+47*c.grab;
-    float mobile=fluid(stress,c.yield,c.body,a.structure)*(1-a.cure);
+    float old=c.quality?.62f*sat(depth(a)/26.f):0;
+    float mobile=fluid(stress,lerp(c.yield,a.threshold,old),lerp(c.body,a.stiffness,old),a.structure)
+               *(1-a.cure)*(1-a.skin);
     float drive=P*mobile;
     a.structure*=expf(-.72f*drive);
     a.dent=lerp(a.dent,.75f*c.force*mask,.28f);
@@ -200,9 +218,18 @@ F void put(int id,const Knot* p,const Guide* q,const Bin* z,Cell* grid,Pixel* ou
     float variation=.74f*grain+c.grain*.105f*sinf(.58f*lanePos+2*t);
     for(int b=0;b<B;b++)k[b]=lerp(c.k[b],c.other[b],stripe)*expf(variation);
     add(top,k,amount);o.laid=amount;
-    a.cure*=h/(h+amount+1.e-9f);
-    mix(top,mid,.37f*c.grab*mobile*fminf(top.h,mid.h));
-    mix(mid,a.layer[0],.083f*c.grab*mobile*fminf(mid.h,a.layer[0].h));
+    if(c.quality&&amount>0){
+        float f=amount/(fmaxf(0,h-o.taken)+amount);
+        a.binder=lerp(a.binder,c.binder,f);
+        a.drytime=lerp(a.drytime,c.drytime,f);
+        a.stiffness=lerp(a.stiffness,c.body,f);
+        a.threshold=lerp(a.threshold,c.yield,f);
+        a.scattering=lerp(a.scattering,c.scattering,f);
+        a.skin*=expf(-amount/7);
+        a.cure*=1-f;
+    }else a.cure*=h/(h+amount+1.e-9f);
+    mix(top,mid,(c.quality?.079f:.37f)*c.grab*mobile*fminf(top.h,mid.h));
+    mix(mid,a.layer[0],(c.quality?.017f:.083f)*c.grab*mobile*fminf(mid.h,a.layer[0].h));
 }
 // Disjoint finite-volume faces with limited flux. Shear differs by layer.
 // Alternating horizontal/vertical pairs keep pigment and volume conservative.
@@ -216,12 +243,22 @@ F void flux(int id,Cell* grid,Cmd c,int phase){
     float dh=depth(a)-depth(b)+a.tooth-b.tooth;
     float stress=(a.pressure-b.pressure)*95+dh*.57f;
     float m=fluid(fabsf(stress)+fabsf(v)*80,c.yield,c.body,.5f*(a.structure+b.structure));
+    if(c.quality){
+        // Capillary transport of mobile binder, expressed as a fraction
+        // of column volume. Exchange binder for solids at fixed fill.
+        float ha=depth(a),hb=depth(b);
+        if(ha>0&&hb>0){
+            float oil=.045f*(a.binder-b.binder)*fminf(ha,hb)*(1-fmaxf(a.skin,b.skin));
+            a.binder-=oil/ha;b.binder+=oil/hb;
+            m*=.6f+.8f*(a.binder+b.binder);
+        }
+    }
     for(int j=0;j<L;j++){
         float dz=(j+1.f)/L;
         float f=m*(.034f*stress+.57f*v*(1+4*c.grab))*dz;
         auto& src=f>0?a:b;auto& dst=f>0?b:a;
         auto& donor=src.layer[j];
-        move(donor,dst.layer[j],fminf(donor.h*.24f,fabsf(f))*(1-src.cure));
+        move(donor,dst.layer[j],fminf(donor.h*.24f,fabsf(f))*(1-src.cure)*(1-src.skin));
     }
 }
 // Finite-layer two-flux Kubelka-Munk solution over a reflecting substrate.
@@ -238,7 +275,7 @@ F void optics(int id,Cell* grid,Pixel* out,Cmd c){
     for(int i=0;i<B;i++){
         float r=.53f+.023f*i;
         for(int j=0;j<L;j++)if(a.layer[j].h>1e-6f)
-            r=reflect(a.layer[j].k[i],a.layer[j].h,r,c.opacity);
+            r=reflect(a.layer[j].k[i],a.layer[j].h,r,c.opacity*(a.scattering>0?a.scattering:1.f));
         band[i]=r;
     }
     p.r=.16f*band[6]+.59f*band[7]+.25f*band[8];
@@ -249,15 +286,21 @@ F void optics(int id,Cell* grid,Pixel* out,Cmd c){
 }
 #ifdef __CUDACC__
 extern "C" __global__ void studio_pass(int stage,studio::Cmd c,studio::Cell* a,studio::Knot* p,
-                                       studio::Guide* g,studio::Bin* b,studio::Pixel* o,int count){
+                                       studio::Guide* g,studio::Bin* b,studio::Pixel* o,int count,studio::Root* r,studio::Tip* t,
+                                       studio::Tip* u,studio::Line* lines){
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=count)return;
     if(stage==0)studio::predict(i,c,p,g);
     else if(stage==1)studio::constrain(i,g,c);
     else if(stage==2)studio::bins(i,p,b,c);
-    else if(stage==3)studio::put(i,p,g,b,a,o,c);
+    else if(stage==3)studio::put(i,p,g,b,a,o,c,lines);
     else if(stage<8)studio::flux(i,a,c,stage-4);
-    else studio::optics(i,a,o,c);
+    else if(stage==8)studio::optics(i,a,o,c);
+    else if(stage==9)studio::flex(i,c,p,r,a,t);
+    else if(stage==10)studio::contact(i,c,r,t,u);
+    else if(stage==11)studio::contact(i,c,r,u,t);
+    else if(stage==12)studio::line(i,c,r,t,lines);
+    else studio::history(i,g,lines);
 }
 #endif
 #undef F

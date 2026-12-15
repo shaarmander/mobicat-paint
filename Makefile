@@ -125,7 +125,7 @@ coupling-film: $(if $(filter cuda,$(BACKEND)),tuft-cuda,tuft) tuft-probe tuft-in
 
 .PHONY: studio8 studio8-cuda test-studio8
 studio8: tuft studio/libstudio.so
-studio/libstudio.so: studio/engine.h studio/engine.cpp tuft/kernel.h tuft/device.h
+studio/libstudio.so: studio/dense.h studio/volume.h studio/engine.h studio/engine.cpp tuft/kernel.h tuft/device.h
 	$(CXX) $(CXXFLAGS) -ffp-contract=off -fPIC -shared -fopenmp studio/engine.cpp -ldl -o $@
 studio8-cuda: studio8 tuft-cuda
 test-studio8: studio8
@@ -156,3 +156,17 @@ studio8-film: studio8-viewer
 	python3 -m studio.take $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/robot-frames
 	python3 -m studio.movie $(STUDIO_DIR)/robot-frames $(STUDIO_DIR)/adaptive/filbert-new.mp4 $(STUDIO_DIR)/study/Sunbeam.png $(STUDIO_DIR)
 	python3 -m studio.grip_film $(STUDIO_DIR)/Sunbeam.html $(STUDIO_DIR)/robot-frames $(STUDIO_DIR)/Robot-Grip.mp4
+
+STUDIO12_DIR ?= build/studio12
+.PHONY: test-studio12 test-studio12-cuda studio12-art studio12-film
+test-studio12: studio8
+	python3 -m unittest studio.test_studio studio.test_salon
+	python3 -m studio.bench12 $(STUDIO12_DIR)/cpu.json
+test-studio12-cuda: studio8-cuda
+	python3 -m studio.bench12 $(STUDIO12_DIR)/device.json --cuda --side 512
+
+studio12-art: studio8
+	python3 -m studio.salon $(STUDIO12_DIR) --side 1800 --movie 1080
+studio12-film: studio12-art
+	npm test --prefix studio
+	python3 -m studio.cinema $(STUDIO12_DIR)

@@ -79,6 +79,7 @@ class Replay:
                 "t": round(v.seconds, 4),
                 "roll": m.roll,
                 "force": m.pressure,
+                **({"robot": m.robot} if m.robot is not None else {}),
                 "film": webp(patch, 91),
             }
         )

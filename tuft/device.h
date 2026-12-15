@@ -6,8 +6,8 @@ struct Device {
     using Ptr=unsigned long long;
     using Handle=void*;
     Handle driver=nullptr,context=nullptr,module=nullptr,function=nullptr;
-    Ptr mem[7]={};
-    size_t bytes[7]={};
+    Ptr mem[9]={};
+    size_t bytes[9]={};
     bool active=false;
     bool enabled()const{return active;}
     template<typename... A> void call(const char* name,A... args){

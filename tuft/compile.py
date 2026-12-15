@@ -29,7 +29,12 @@ def compile_kernel():
     run(
         "CreateProgram",
         c.byref(program),
-        (folder / "kernel.h").read_bytes() + b"\n" + (folder.parent / "studio" / "engine.h").read_bytes(),
+        (folder / "kernel.h").read_bytes()
+        + b"\n"
+        + (folder.parent / "studio" / "engine.h")
+        .read_bytes()
+        .replace(b'#include "dense.h"', (folder.parent / "studio/dense.h").read_bytes())
+        .replace(b'#include "volume.h"', (folder.parent / "studio/volume.h").read_bytes()),
         b"kernel.cu",
         0,
         None,
