@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amberlight • Wet paint</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131916;color:#f6ecdd;font:16px/1.48 system-ui;display:grid;place-items:center;min-height:100svh}main{display:grid;grid-template-columns:1.2fr 1fr;gap:5vw;width:min(94%,1120px);align-items:center;padding:24px 0}h1{font:normal clamp(38px,6vw,74px)/1.1 Georgia;margin:14px 0}p,small{color:#c8ccc2}small{font:12px/1.5 system-ui;letter-spacing:.13em;text-transform:uppercase;color:#e0ad77}figure{margin:0}div#glass{position:relative;aspect-ratio:1;cursor:ew-resize;overflow:hidden;touch-action:none}img{width:100%;position:absolute;inset:0}#cut{position:absolute;top:0;bottom:0;width:2px;background:white;left:50%;box-shadow:0 0 3px #0009}#cut:after{position:absolute;top:50%;left:1px;content:'↔';border-radius:50%;background:#fffce9;color:#30251c;padding:4px 8px;transform:translate(-50%,-50%)}figcaption{display:flex;justify-content:space-between;margin-top:8px;color:#e6bf90;font-size:14px}nav{display:flex;flex-wrap:wrap;gap:7px}button{padding:9px 16px;color:inherit;border-radius:24px;border:1px solid #68675c;background:none;font:inherit;cursor:pointer}button[aria-pressed=true],button:hover{color:#211f17;background:#efcb94}b{font-weight:550}#detail{margin:18px 0}footer{color:#bbc0ae;font-size:13px;border-top:1px solid #ffffff26;padding:14px 0}@media(max-width:740px){main{display:flex;flex-direction:column;gap:14px;padding-top:12px}figure{width:min(94vw,49svh)}section{width:96%}h1{font-size:38px;margin:4px 0}p{margin:6px 0}button{padding:6px 12px;font-size:14px}}
+</style><main>
+<figure><div id="glass" role="slider" aria-label="Percent before" tabindex="0" aria-valuemin="0" aria-valuemax="100"><img id="after" alt="After brush contact" draggable="false"><img id="before" alt="Before brush contact" draggable="false"><div id="cut"></div></div>
+<figcaption><span>Before</span><span>After</span></figcaption></figure>
+<section><small>Mobicat Paint &nbsp; / &nbsp; Amberlight</small><h1>Fresh oil</h1>
+<p>Drag the divider across one brushstroke. Each shot follows a loaded brush. Compare the canvas just before contact with the mark left behind.</p>
+<nav></nav><button id="map" style="font-size:14px;margin-top:10px" aria-pressed="false">Show pigment change</button><div id="detail" aria-live="polite"></div>
+<footer>Each square spans 24.2 mm on the simulated canvas. These are raw pigment colors before studio lighting. Volumes cover the entire stroke.</footer></section>
+</main><script>
+const samples=CONTACTS_HERE;
+const get=id=>document.getElementById(id),glass=get('glass'),nav=document.querySelector('nav');
+let f=50;
+function split(v){f=Math.max(0,Math.min(100,v));get('cut').style.left=f+'%';get('before').style.clipPath='inset(0 '+(100-f)+'% 0 0)';glass.setAttribute('aria-valuenow',Math.round(f))}
+let current=0,heat=false;
+get("map").onclick=()=>{heat=!heat;show(current)};
+function show(i){current=i;const r=samples[i];[...nav.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));get('before').src=r.before;get('after').src=heat?r.heat:r.after;get('map').setAttribute('aria-pressed',heat);get('map').textContent=heat?'Show actual color':'Show pigment change';
+document.querySelector('figcaption').lastElementChild.textContent=heat?'Pigment change':'After';split(heat?8:50);get('detail').innerHTML='<b>Stroke '+r.number+' &nbsp; · &nbsp; '+r.time+' s into the reel</b><p>The brush laid down '+r.fresh+' µL of fresh paint and picked up '+r.pickup+' µL of wet paint.</p>'+(heat?'<p>Gold shows the largest color changes. It reaches full brightness at 24 levels of change in any 8-bit RGB channel.</p>':'')}
+samples.forEach((r,i)=>{const b=document.createElement('button');b.textContent=r.name;b.onclick=()=>show(i);nav.appendChild(b)});
+function drag(e){const r=glass.getBoundingClientRect();split(100*(e.clientX-r.left)/r.width)}
+glass.onpointerdown=e=>{glass.setPointerCapture(e.pointerId);drag(e)};glass.onpointermove=e=>{if(glass.hasPointerCapture(e.pointerId))drag(e)};
+glass.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();split(f+(e.key==='ArrowLeft'?-5:5))}};
+show(Math.max(0,samples.findIndex(r=>r.name==='Cheek')));
+</script></html>

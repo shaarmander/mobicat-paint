@@ -89,13 +89,12 @@ class PaintBox:
         key = color(spectrum(m.paint)) if m.load else None
         tank = self.rack.tools[m.tool]
         same = self.last.get(m.tool) == key and key is not None
-        if b.solver == "coupled":
+        if b.solver in ("coupled","studio"):
             # The whole charge leaves the palette on dip. Returned pigment
             # stays on individual hairs until the next rinse.
             if not m.reload:
                 return replace(m), self.last.get(m.tool), True
-            from .medium import ferrule
-            _, shape = ferrule(m.tool)
+            _, shape = b.rack(m)
             rate = shape[0] * 2 * 14 * .001
             return replace(m, load=min(m.load, self.available / rate)), key, False
         residue = tank.ul if same else 0.0

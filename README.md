@@ -1,5 +1,27 @@
 # Mobicat Paint
 
+## Start a painting
+
+[Wet-on-wet oil workflow](PAINTING.md) · The default for new easel paintings. Use an adaptive stroke budget, blend colors on the canvas and finish with selective detail. Choose `--style layered` for the earlier style. [Project guide for future sessions](AGENTS.md)
+
+```sh
+python -m pip install numpy scipy Pillow
+bash rebuild.sh plan --input examples/tide.json
+bash rebuild.sh --input examples/tide.json
+```
+
+Run `bash rebuild.sh` without arguments to reproduce the Amberlight portrait and both vertical edits. See [planner details](PLANNER.md) and [material controls](session/BLENDING.md).
+
+## Studio and historical examples
+
+[Palm Salon easel](studio/easel/README.md) · Bar studio, photo time-lapse and brush-only inserts.
+
+[Walnut studio](studio/reel15/room/README.md) · Overhead room, lighting and brush shadows for new reels.
+
+[Planning an oil study](ROUTING.md) · Order authored passages, preserve overlaps and choose brushes within a stroke budget.
+
+[Milestone 14 · Oil in motion](MILESTONE14.md) · Page a full canvas, inspect bending hairs and a blade, and reproduce the After Rain comparison.
+
 [Milestone 13 · Wet oil contact](MILESTONE13.md) · Run the per-hair solver, reproduce the flow controls, and render a macro film.
 
 [Milestones 9–12 · Three oil studies](STUDIO12.md) · Reproduce Nocturne, Citrus and After Rain. Run the force-driven brush, inspect wet paint, replay the robot and test the RTX 5080 kernels.

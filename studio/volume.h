@@ -46,7 +46,8 @@ F void flow3(Brick* m,int i,float dz,Cmd c,int phase){
             float stress=grad+u*(j+1)*12+(x.h-y.h)*.73f;
             float speed=fluid(fabsf(stress),c.yield,c.body,.6f);
             Oil& src=stress>0?x:y;Oil& dst=stress>0?y:x;
-            float v=fminf(.14f*src.h,.033f*fabsf(stress)*speed*free);
+            float fraction=c.quality==4?sat(c.drag):1;
+            float v=fminf(.14f*src.h,.033f*fabsf(stress)*speed*free)*fraction;
             move(src,dst,v);
         }
     }else{
@@ -86,16 +87,17 @@ extern "C" __global__ void volume_pass(Cmd c,Cell* a,int offset){
     lower3(id,m[j],a);
 }
 #else
-inline void volume_pass(int tile,Cmd c,Cell* a,int offset){
+inline int volume_pass(int tile,Cmd c,Cell* a,int offset){
     int id[64];float peak=0;
     for(int j=0;j<64;j++){
         id[j]=address(tile,j,c,offset);
         peak=fmaxf(peak,activity(id[j],a));
     }
-    if(!peak)return;
+    if(!peak)return 0;
     Brick m[64];float dz=peak/5;
     for(int j=0;j<64;j++)lift3(id[j],m[j],a,dz);
     for(int k=0;k<12;k++)for(int j=0;j<64;j++)flow3(m,j,dz,c,k%6);
     for(int j=0;j<64;j++)lower3(id[j],m[j],a);
+    return 1;
 }
 #endif

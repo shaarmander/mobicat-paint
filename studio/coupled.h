@@ -11,6 +11,7 @@ CF void accum(float& x,float v){x+=v;}
 struct Fibre {
     Oil tank,neck;
     float x,y,z,lag,splay,stress,radius,contact,suck,weight,drag,wet;
+    float rod[24],throat,adhesion,twist,extension;
 };
 struct Push {
     float p,vx,vy,lay,k[B],sink,dent,head,free;
@@ -24,6 +25,7 @@ CF int cellid(int i,Step s,Cmd c){return (i/s.w+s.y)*c.side+s.x+i%s.w;}
 CF int pixid(int i,Step s,Cmd c){return (i/s.w+s.y-c.y)*c.w+i%s.w+s.x-c.x;}
 CF float rise(const Cell& a){return depth(a)+a.tooth-a.dent;}
 CF float soften(const Cell& a){return (1-a.cure)*(1-a.skin);}
+#include "rods14.h"
 // Implicit first bending mode with a transverse neighbour projection.
 // A wet mound increases compression, while the yielding cloth unloads it.
 CF void bend13(int i,Cmd c,Step s,const Root* roots,const Fibre* prev,Fibre* next,const Cell* grid){
@@ -44,6 +46,16 @@ CF void bend13(int i,Cmd c,Step s,const Root* roots,const Fibre* prev,Fibre* nex
     float speed=s.travel/fmaxf(s.dt,1.e-8f)*.001f;
     float visc=wet*(.22f+1.7f*a.stiffness)*powf(speed*.018f,.61f);
     float drag=normal*((1-.48f*wet)*.62f+visc*.49f);
+    if(c.quality==4 && c.tool==KNIFE){
+        // Rigid edge samples across one continuous steel blade.
+        q.x=baseX;q.y=baseY;q.lag=q.splay=0;
+        q.stress=normal*2.6f;
+        q.drag=normal*1.75f;
+        q.contact=1-expf(-normal*2.f);
+        q.z=fmaxf(0,-compression);
+        q.radius=fmaxf(1.6f,1.14f*s.width/(dx*c.hairs));
+        q.wet=wet;next[i]=q;return;
+    }
     float target=c.longest*93.f*tanhf((.44f*normal+.52f*drag)/stiffness);
     float lateral=normal*u*175.f/stiffness;
     float ox=0,oy=0;
@@ -58,11 +70,25 @@ CF void bend13(int i,Cmd c,Step s,const Root* roots,const Fibre* prev,Fibre* nex
     float f=1-expf(-s.dt*stiffness/(.0028f+.002f*wet));
     q.lag=clampf(lerp(q.lag,target,f)-.24f*oy,-200,c.longest*130);
     q.splay=clampf(lerp(q.splay,lateral,f)+.24f*ox,-400,400);
+    if(c.quality==4){
+        float transverse=0;
+        if(x>0 && y>0 && x<c.side-1 && y<c.side-1){
+            int id=y*c.side+x;
+            float gx=rise(grid[id+1])-rise(grid[id-1]);
+            float gy=rise(grid[id+c.side])-rise(grid[id-c.side]);
+            transverse=wet*.12f*tanhf((gy*s.ux-gx*s.uy)/(2*dx));
+        }
+        rod14(i,c,s,roots,prev,q,normal,drag,normal*(u*.21f-transverse),visc,wet);
+        q.lag=clampf(q.lag-.18f*oy,-200,c.longest*130);
+        q.splay=clampf(q.splay+.18f*ox,-400,400);
+    }
     q.x=baseX-(s.ux*q.lag+s.uy*q.splay)/dx;
     q.y=baseY-(s.uy*q.lag-s.ux*q.splay)/dx;
     q.stress=normal;q.drag=drag;q.wet=wet;
     q.z=fmaxf(0,-compression);
     q.radius=fmaxf(1.05f,1000*r.tip*(1.08f+.39f*sqrtf(normal))/dx);
+    // The wet contact patch includes the fluid wrapping the shaft.
+    if(c.quality==4)q.radius*=1+.22f*wet+.18f*q.adhesion;
     q.contact=1-expf(-1.55f*normal);
     next[i]=q;
 }
@@ -90,7 +116,20 @@ CF void exchange13(int i,Step s,Cmd c,Fibre* hair,const Cell* grid,Push* field,b
         move(q.tank,q.neck,feed);
         float length=cbrtf(fmaxf(0,q.neck.h*dx*dx));
         rupture=s.finish>0 || q.z>2.9f*length;
-        offer=q.neck.h*(rupture?.51f:1-expf(-s.dt*q.contact*1150/(.35f+c.body)));
+        float split=.51f;
+        if(c.quality==4 && q.neck.h>0){
+            // Extensional thinning of an axisymmetric bridge. Volume is
+            // held explicitly until the ligament splits or drains.
+            float span=fmaxf(5,q.z+dx*.35f);
+            float radius=sqrtf(q.neck.h*dx*dx/(3.141593f*span));
+            float thinning=31000*s.dt/(6*(2+19*c.body));
+            q.throat=q.z>0 && q.throat>0 ?
+                fmaxf(0,fminf(radius,q.throat*sqrtf(fmaxf(5,q.extension)/span))-thinning):radius;
+            q.extension=span;
+            rupture=s.finish>0 || (q.z>0 && (q.throat<1.f || span>6.28f*q.throat));
+            split=clampf(.5f+.18f*q.wet-.16f*q.adhesion,.2f,.8f);
+        }
+        offer=q.neck.h*(rupture?split:1-expf(-s.dt*q.contact*1150/(.35f+c.body)));
         q.suck=c.grab*q.contact*(s.dt*54+s.travel/(dx*q.radius)*.22f);
     }
     if(q.weight<=1.e-8f)return;
@@ -113,7 +152,7 @@ CF void exchange13(int i,Step s,Cmd c,Fibre* hair,const Cell* grid,Push* field,b
     }
     if(!gather){
         q.neck.h-=offer;
-        if(rupture)move(q.neck,q.tank,q.neck.h);
+        if(rupture){move(q.neck,q.tank,q.neck.h);q.throat=0;q.extension=0;}
     }
 }
 CF void transfer13(int i,Step s,Cmd c,Cell* grid,Push* field,Pixel* out){
@@ -192,9 +231,23 @@ CF void flux13(int i,Step s,Cmd c,Cell* grid,Push* f,int phase){
     float back=.12f*(1-expf(-mobility*5*h))*slope/fmaxf(1,h*.5f);
     float drive=squeeze*mobility+back+(dh-squeeze)*limit*(1-expf(-mobility/limit));
     float sweep=clampf(shear,-1.5f,1.5f)*s.travel/dx*.21f/(.5f+viscosity);
-    for(int n=0;n<3;n++){
+    float overburden=0;
+    for(int slice=0;slice<3;slice++){
+        int n=c.quality==4?2-slice:slice;
         float z=(n+.5f)/3.f;
         float amount=wet*(drive*z*(2-z)+sweep*z*z);
+        if(c.quality==4){
+            // Contact stress decays below a localized load. Integrate an
+            // exponential response over each finite layer. Do not damp
+            // surface restoration with this contact-only depth factor.
+            float influence=c.tool==KNIFE?180.f:fmaxf(dx,c.gauge*1500.f);
+            float thickness=.5f*(a.layer[n].h+b.layer[n].h);
+            float r=thickness/influence;
+            float fraction=expf(-overburden/influence)*(r<.001f?1.f:(1-expf(-r))/r);
+            float normal=drive-squeeze*mobility;
+            amount=wet*((normal+fraction*squeeze*mobility)*z*(2-z)+fraction*sweep*z*z);
+            overburden+=thickness;
+        }
         Oil &src=amount>0?a.layer[n]:b.layer[n],&dst=amount>0?b.layer[n]:a.layer[n];
         float transfer=fminf(src.h*.18f,src.h*fabsf(amount));
         if(transfer>0)move(src,dst,transfer);
@@ -202,6 +255,9 @@ CF void flux13(int i,Step s,Cmd c,Cell* grid,Push* f,int phase){
 }
 CF void relax13(int i,Step s,Cmd c,Cell* grid,Push* f){
     Cell& a=grid[cellid(i,s,c)];
+    if(c.quality==4){
+        a.pressure=f[i].p;a.dx=f[i].vx;a.dy=f[i].vy;
+    }
     float activity=f[i].p*(1-expf(-s.dt*95))*f[i].free;
     for(int j=2;j>0;j--){
         Oil& top=a.layer[j];Oil& under=a.layer[j-1];
@@ -212,6 +268,17 @@ CF void relax13(int i,Step s,Cmd c,Cell* grid,Push* f){
     }
 }
 CF void do13(int pass,int i,Cmd c,Step s,Cell* g,Pixel* o,const Root* roots,Fibre* a,Fibre* b,Push* f){
+    if(pass==11 || pass==12){
+        Cell& a=g[(i/c.w+c.y)*c.side+c.x+i%c.w];
+        if(pass==11){
+            prepare(a,c.clock);if(s.load==0)a.dent=0;
+            o[i]={};o[i].phase=1;
+        }else{
+            if(s.finish)a.dent=0;
+            optics(i,g,o,c);
+        }
+        return;
+    }
     if(c.force==0 && pass>0)return;
     if(pass==0)bend13(i,c,s,roots,a,b,g);
     else if(pass==1)exchange13(i,s,c,b,g,f,false);

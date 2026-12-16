@@ -27,7 +27,7 @@ V pigment(Oil a){
 struct Vertex {V col;float z;};
 struct Scene {
     const Cell* board;const Fibre* hair;const Root* roots;
-    int n,count,w,h;float dx,X,Y,k,si,co,ux;
+    int n,count,w,h;float dx,X,Y,k,si,co,ux;int mode=0;
     vector<Vertex> v;
     vector<float> shadow,buf,z;
     vector<V> col;
@@ -63,10 +63,15 @@ struct Scene {
         shadowMap();
         vector<Pixel> pixels(n*n);Cmd c={};c.side=c.w=n;c.opacity=.135f;
         int left=max(1,int((Y-w*.5f/k)/dx)-2),right=min(n-2,int((Y+w*.5f/k)/dx)+2);
+        if(mode){
+            #pragma omp parallel for num_threads(4)
+            for(int y=left-1;y<=right+1;y++)for(int x=0;x<n;x++)
+                optics(y*n+x,const_cast<Cell*>(board),pixels.data(),c);
+        }
         #pragma omp parallel for num_threads(4)
         for(int y=left;y<=right;y++)for(int x=1;x<n-1;x++){
             int i=y*n+x;const Cell& a=board[i];Pixel& p=pixels[i];
-            optics(i,const_cast<Cell*>(board),pixels.data(),c);
+            if(!mode)optics(i,const_cast<Cell*>(board),pixels.data(),c);
             float height=rise(a);
             float gx=(rise(board[i+1])-rise(board[i-1]))/(2*dx);
             float gy=(rise(board[i+n])-rise(board[i-n]))/(2*dx);
@@ -79,6 +84,39 @@ struct Scene {
             float visibility=1/(1+shadow[i]*104);
             V rgb=encodeRGB(p.r,p.g,p.b);
             V base=rgb*(.56f+.56f*dot)+V{.99f,.98f,.91f}*((spec*111+rim*48)*wet);
+            if(mode){
+                // Single-scattering approximation to lateral light transport.
+                // Derive the radius from paint depth and recipe scattering.
+                float spread=fminf(.44f,p.h/(dx*5+1)*.34f)*fmaxf(.12f,a.scattering);
+                V light={p.r,p.g,p.b};
+                float total=1;
+                for(int offset:{-1,1,n,-n}){
+                    auto& q=pixels[i+offset];
+                    float t=.25f*spread*sat(q.h/18)*expf(-fabsf(p.h-q.h)/(dx*2));
+                    light=light+V{q.r,q.g,q.b}*t;total+=t;
+                }
+                light=light*(1/total);
+                V diffuse=encodeRGB(light.x,light.y,light.z);
+                // GGX microfacet reflection, Smith masking and Fresnel.
+                float NoV=fmaxf(.015f,nz*(si-co*gx));
+                float rough=clampf(.49f-wet*(.25f+.19f*a.binder)*soften(a),.14f,.65f);
+                float alpha=rough*rough;
+                V reflection={};
+                for(int j=0;j<2;j++){
+                    V L=j?V{.22f,.75f,.6246f}:V{-.56f,-.47f,.681f};
+                    V H=L+V{co,0,si};H=H*(1/sqrtf(H.dot(H)));
+                    float NoL=sat(nz*(L.z-gx*L.x-gy*L.y));
+                    float NoH=sat(nz*(H.z-gx*H.x-gy*H.y));
+                    float VoH=sat(co*H.x+si*H.z);
+                    float a2=alpha*alpha+.033f;
+                    float D=a2/(3.141593f*sq(1+sq(NoH)*(a2-1)));
+                    auto smith=[&](float q){return 2*q/(q+sqrtf(a2+(1-a2)*q*q));};
+                    float F=.038f+.962f*powf(1-VoH,5);
+                    float glint=D*F*smith(NoV)*smith(NoL)/(4*NoV);
+                    reflection=reflection+(j?V{.86f,.92f,1.f}:V{1.f,.98f,.90f})*(glint*(j?235:550));
+                }
+                base=diffuse*(.54f+.59f*dot)+reflection*(wet+.06f);
+            }
             v[i]={base*(.38f+.62f*visibility),height};
         }
         #pragma omp parallel for num_threads(4)
@@ -122,7 +160,28 @@ struct Scene {
             z[i]=p.z+dz;
         }
     }
+    void steel(){
+        // Sweep a continuous beveled steel sheet along the rigid edge.
+        for(int i=0;i<count;i++){
+            auto& a=hair[i];
+            float x=a.x*dx,y=a.y*dx;
+            float edge=rise(board[clamp(int(a.y),0,n-1)*n+clamp(int(a.x),0,n-1)])+a.z;
+            float width=fmaxf(1.5f,.71f*roots[i].tip*k*2000);
+            V foot=project(x,y,edge);
+            V bevel=project(x+75,y+25,edge+135);
+            strand(foot,bevel,width,width,V{179,192,201},.65f);
+            V previous=bevel;
+            for(int j=1;j<=28;j++){
+                float t=j/28.f;
+                V point=project(x+75-2200*t,y+25+1550*t,edge+135+5900*t);
+                V tint=V{91,105,119}*(1.22f+.42f*cosf(i/float(count)*6.28f+t*5));
+                strand(previous,point,width,width,tint,.18f);
+                previous=point;
+            }
+        }
+    }
     void brush(){
+        if(mode==2){steel();return;}
         for(int j=0;j<count;j++){
             const Fibre& a=hair[j];const Root& r=roots[j];
             int x=clamp(int(a.x),0,n-1),y=clamp(int(a.y),0,n-1);
@@ -137,6 +196,7 @@ struct Scene {
             if(a.neck.h>0&&a.z>1){
                 float neck=sqrtf(a.neck.h*dx*dx/(3.14159f*(a.z+tip)));
                 neck=min(tip*1.2f,neck);
+                if(mode && a.throat>0)neck=fminf(neck,a.throat);
                 V foot=project(xx,yy,z0);
                 V middle=tint(foot,old,.5f);
                 V tint=pigment(a.neck);
@@ -144,12 +204,26 @@ struct Scene {
                 strand(middle,old,k*.66f*neck,k*neck,tint,1);
             }
             float last=tip*k;
+            float ax[8]={},ay[8]={};
+            for(int i=0;i<8;i++){
+                ax[i]=(i?ax[i-1]:0)+a.rod[3*i];
+                ay[i]=(i?ay[i-1]:0)+a.rod[3*i+1];
+            }
             // Tapered centreline of each individual solved bending mode.
             for(int u=1;u<=54;u++){
                 float e=u/54.f,t=e*e,hairZ=length*t;
                 float blend=1-expf(-hairZ/1120);
                 V now=project(xx+blend*a.lag*ux+hairZ*.25f,yy-blend*a.splay+hairZ*.76f,
                               Z+hairZ*(1-.36f*a.contact*(1-t)));
+                if(mode){
+                    float bx=0,by=0,bz=0;
+                    for(int i=7;i>=0;i--){
+                        float dh=clampf(hairZ-(7-i)*r.len*125,0,r.len*125);
+                        bx+=dh*sinf(ax[i]);by+=dh*sinf(ay[i]);
+                        bz+=dh*cosf(ax[i])*cosf(ay[i]);
+                    }
+                    now=project(xx+ux*bx+hairZ*.12f,yy-by+hairZ*.54f,Z+bz*.84f);
+                }
                 float coat=damp*sat(1.3f-hairZ/(490+noise(j,14)*660));
                 float rad=k*(lerp(tip,1000*r.r,hairZ/(1000*r.len))+coat*6);
                 strand(old,now,last,rad,tint(base,wet,coat),coat,u==1);
@@ -171,5 +245,12 @@ extern "C" void macro13(const Cell* b,const Fibre* f,const Root* r,int n,int hai
                         int w,int h,float x,float y,float width,float angle,float ux,unsigned char* out){
     float theta=angle*.01745329252f;
     lens13::Scene s{b,f,r,n,hairs,w,h,dx,x,y,w/width,sinf(theta),cosf(theta),ux};
+    s.draw(out);
+}
+
+extern "C" void macro14(const Cell* b,const Fibre* f,const Root* r,int n,int hairs,float dx,
+                        int w,int h,float x,float y,float width,float angle,float ux,int mode,unsigned char* out){
+    float theta=angle*.01745329252f;
+    lens13::Scene s{b,f,r,n,hairs,w,h,dx,x,y,w/width,sinf(theta),cosf(theta),ux,mode};
     s.draw(out);
 }

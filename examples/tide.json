@@ -1,0 +1,21 @@
+{
+  "styles": {"Sky":"atmosphere","Water":"atmosphere","Rocks":"hard"},
+  "finish": {"detail":[0.46,0.48],"finish":[0.57,0.53],"peak_zoom":3.5,"end_zoom":2.6},
+  "marks": [
+    {"part":"Sky","tool":"flat","paint":"364765","other":"8095a5","load":52,"pressure":0.94,"path":[[-30,79,241],[451,103,267],[1040,81,239]]},
+    {"part":"Sky","tool":"flat","paint":"8599ae","other":"e8ac85","load":48,"pressure":0.88,"path":[[-30,263,254],[361,235,233],[1040,271,246]]},
+    {"part":"Sky","tool":"flat","paint":"e08f73","other":"ffce8d","load":58,"pressure":0.94,"path":[[-40,406,194],[585,398,225],[1060,404,214]]},
+    {"part":"Sky","tool":"filbert","paint":"fac687","load":0,"pressure":0.72,"action":"blend","path":[[172,302,45],[428,350,74],[795,315,30]]},
+    {"part":"Sky","tool":"filbert","paint":"fff2bf","load":62,"pressure":0.85,"action":"accent","path":[[452,393,32],[465,392,49],[479,393,31]]},
+    {"part":"Water","tool":"flat","paint":"343e5a","other":"7c8994","load":52,"pressure":0.94,"path":[[1050,545,182],[605,546,202],[-60,553,193]]},
+    {"part":"Water","tool":"flat","paint":"304157","other":"41566d","load":55,"pressure":0.91,"path":[[-30,721,240],[513,710,214],[1041,691,215]]},
+    {"part":"Water","tool":"flat","paint":"182c3e","other":"36556c","load":62,"pressure":0.9,"path":[[1042,881,288],[566,897,301],[-45,905,295]]},
+    {"part":"Water","tool":"filbert","paint":"ffc491","other":"ea946e","load":48,"pressure":0.84,"path":[[381,488,6],[464,485,33],[535,487,3]]},
+    {"part":"Water","tool":"filbert","paint":"ffe7a4","load":53,"pressure":0.79,"path":[[532,523,4],[471,519,16],[423,527,3]]},
+    {"part":"Water","tool":"filbert","paint":"db9f7d","load":52,"pressure":0.76,"path":[[362,569,5],[458,560,21],[566,565,4]]},
+    {"part":"Water","tool":"round","paint":"ffdea2","load":48,"pressure":0.82,"path":[[406,633,2],[473,627,6],[532,626,1]]},
+    {"part":"Rocks","tool":"flat","paint":"232636","other":"443043","load":59,"pressure":0.94,"path":[[1043,393,222],[899,433,123],[703,489,9]]},
+    {"part":"Rocks","tool":"flat","paint":"161e2c","other":"3d3041","load":58,"pressure":0.8,"path":[[-31,746,207],[159,794,142],[411,927,5]]},
+    {"part":"Rocks","tool":"flat","paint":"111e2d","other":"202339","load":54,"pressure":0.87,"path":[[-34,924,265],[233,946,218],[518,1031,42]]}
+  ]
+}

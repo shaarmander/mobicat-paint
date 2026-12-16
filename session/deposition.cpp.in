@@ -1,0 +1,300 @@
+#define main preview_main
+#include "film.cpp"
+#undef main
+using B=unsigned char;
+float sat(float x){return min(1.f,max(0.f,x));}
+float ease(float x){x=sat(x);return x*x*(3-2*x);}
+float length(V a){return sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);}
+V unit(V a){return a*(1.f/max(.00001f,length(a)));}
+V mix(V a,V b,float t){return a+(b-a)*t;}
+V color(U c){return {float((c>>16)&255),float((c>>8)&255),float(c&255)};}
+U rgb(V a){return (U(clamp(a.x,0.f,255.f))<<16)|(U(clamp(a.y,0.f,255.f))<<8)|U(clamp(a.z,0.f,255.f));}
+float noise(int seed){U n=seed;n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;return (n&65535)/65535.f;}
+struct Meta{int first,n,c;};
+struct Sample{U c;float z;};
+struct Stock{
+ int x,y,w,h;
+ vector<Sample> pre,post;
+ vector<float> rods;int hairs=0,rows=0;
+ void read(int id){
+   hairs=1260;
+   rods=bytes<float>(("rods"+to_string(id)+".bin").c_str());
+   rows=rods.size()/(hairs*7+1);assert(rows>1);
+   for(int i=0;i<2;i++){
+     ifstream in("patch"+to_string(id)+(i?"b":"a"),ios::binary);
+     int d[4];in.read((char*)d,16);x=d[0];y=d[1];w=d[2];h=d[3];
+     auto& a=i?post:pre;a.resize(w*h);
+     in.read((char*)a.data(),w*h*sizeof(Sample));assert(in);
+   }
+ }
+ float u(float world)const{return clamp((world+500)*6-x-.5f,1.f,w-2.01f);}
+ float v(float world)const{return clamp((500-world)*6-y-.5f,1.f,h-2.01f);}
+ void tip(float t,int i,float* out)const{
+   int s=7*hairs+1,k=0;
+   while(k+2<rows&&rods[(k+1)*s]<t)k++;
+   float a=sat((t-rods[k*s])/(rods[(k+1)*s]-rods[k*s]));
+   for(int j=0;j<7;j++){int n=k*s+1+i*7+j;out[j]=(1-a)*rods[n]+a*rods[n+s];}
+ }
+};
+struct Setting{int start,end;float x,y,z,width,elev;int id;U other;bool sweep;};
+Setting sets[]={SHOT_LIST};
+struct Camera{
+ Setting g;float c,s,k;
+ Camera(Setting v):g(v){float ang=v.elev*.01745329f;c=cosf(ang);s=sinf(ang);k=W/v.width;}
+ V point(V p)const{
+  float y=p.y-g.y;
+  return {W*.5f+(p.x-g.x)*k,H*.5f-((p.z-g.z)*c+y*s)*k,-y*c+p.z*s};
+ }
+};
+struct Tex{U a,b;float phase,z0,z1;};
+struct Plane{
+ Camera cam;vector<Tex> tex;
+ Stock* src;
+ float level(float x,float y,float progress)const{
+   int side=src->w;
+   float u=src->u(x),v=src->v(y);
+   int i=int(v)*side+int(u);
+   auto val=[&](int j){float q=ease(24.f*(progress-(src->post[j].c>>24)/255.f)+.5f);
+    return (src->pre[j].z*(1-q)+q*src->post[j].z)/250.f;};
+   float ax=u-int(u),ay=v-int(v);
+   return (val(i)*(1-ax)+val(i+1)*ax)*(1-ay)+(val(i+side)*(1-ax)+val(i+side+1)*ax)*ay;
+ }
+ Plane(Setting st,Stock &stock):cam(st),tex(S),src(&stock){
+  const float dx=1.f/cam.k,dy=dx/cam.s;
+  #pragma omp parallel for
+  for(int j=0;j<H;j++){
+   float y=st.y+((H*.5f-j)*dx+st.z*cam.c)/cam.s;
+   for(int i=0;i<W;i++){
+    int n=j*W+i;
+    float x=st.x+(i-W*.5f)*dx;
+    // Intersect the orthographic camera ray with the solved skin. The
+    // normal comes from that same surface, in micrometres on both axes.
+    auto sample=[&](const vector<Sample>& img,float& phase,float& z){
+     int side=stock.w;
+     float u=stock.u(x),v=0;
+     float fx=u-int(u),fy=0;int b=0;
+     auto val=[&](auto get){
+      return (get(b)*(1-fx)+get(b+1)*fx)*(1-fy)+(get(b+side)*(1-fx)+get(b+side+1)*fx)*fy;
+     };
+     float yy=y;
+     for(int it=0;it<4;it++){
+      v=stock.v(yy);
+      b=int(u)+side*int(v);fy=v-int(v);
+      z=val([&](int k){return img[k].z;})/250.f;
+      yy=y-z*cam.c/cam.s;
+     }
+     auto get=[&](int ch){return val([&](int k){return float((img[k].c>>(16-8*ch))&255);});};
+     V col{get(0),get(1),get(2)};
+     float film=val([&](int k){return max(0.f,img[k].z-5);});
+     float du=val([&](int k){return img[k+1].z-img[k-1].z;})*(3.f/250.f);
+     float dv=val([&](int k){return img[k+side].z-img[k-side].z;})*(3.f/250.f);
+     V N=unit({-du,dv,1});
+     V L=unit({-.39f,.65f,.89f}),Vw={0,-cam.c,cam.s};
+     V halfway=unit(L+Vw);
+     auto dot=[](V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;};
+     float ndl=sat(dot(L,N)),ndh=sat(dot(halfway,N));
+     float cover=1-expf(-film/28.f),rough=.54f-.19f*cover;
+     float a2=rough*rough*rough*rough;
+     float D=a2/(3.14159f*powf(1+(a2-1)*ndh*ndh,2));
+     float glint=min(52.f,cover*3.7f*D*ndl);
+     phase=val([&](int k){return (stock.post[k].c>>24)/255.f;});
+     return rgb(col*(.65f+.45f*ndl)+V{1,.98f,.94f}*glint);
+    };
+    Tex& px=tex[n];
+    px.a=sample(stock.pre,px.phase,px.z0);
+    px.b=sample(stock.post,px.phase,px.z1);
+   }
+  }
+ }
+};
+struct Lens{
+ vector<U> col,soft;
+ vector<float> depth,shade,blur;
+ Lens():col(S),soft(S),depth(S),shade(S/4),blur(S/4){}
+ void capsule(V a,V b,float r,V pigment,float shine,bool metal=false){
+  float vx=b.x-a.x,vy=b.y-a.y;
+  float len=sqrtf(vx*vx+vy*vy+.00001f),inv=1.f/len;
+  float nx=-vy*inv,ny=vx*inv,ax=vx*inv,ay=vy*inv;
+  float rr=r*r,dr=1.f/r;
+  int y0=max(0,(int)floorf(min(a.y,b.y)-r)),y1=min(H-1,(int)ceilf(max(a.y,b.y)+r));
+  int x0=max(0,(int)floorf(min(a.x,b.x)-r)),x1=min(W-1,(int)ceilf(max(a.x,b.x)+r));
+  float key=nx*(-.65f)+ny*(-.7f);
+  for(int y=y0;y<=y1;y++){
+   float h=y-a.y;
+   int l=x0,m=x1;
+   if(fabsf(vy)>r){
+    float x=a.x+h*vx/vy,w=r*len/fabsf(vy)+1;
+    l=max(l,int(x-w));m=min(m,int(x+w));
+   }
+   for(int x=l;x<=m;x++){
+    float g=x-a.x,t=g*ax+h*ay,e=t-clamp(t,0.f,len);
+    float q=nx*g+ny*h,rad=rr-q*q-e*e;if(rad<=0)continue;
+    float w=sqrtf(rad),z=a.z+(b.z-a.z)*sat(t*inv)+w*scale;
+    int j=y*W+x;if(z<depth[j])continue;
+    float u=q*dr,f=w*dr,lit=.57f+.28f*f+.26f*key*u;
+    float glow=sat(1.f-2.9f*(u-key*.49f)*(u-key*.49f));
+    glow*=glow;glow*=glow;glow*=glow;
+    if(metal){lit=.58f+.19f*f+.2f*sinf(u*5)+.19f*cosf(8*u)+.08f*cosf(21*u);glow+=.3f*sat(1-abs(u-.62f)*10);}
+    float spec=glow*shine;V result=pigment*lit+V{spec,spec*.98f,spec*.96f};
+    float coverage=sat(.5f+(rad-.09f)*dr*.57f);
+    col[j]=coverage>.99f?rgb(result):rgb(mix(color(col[j]),result,coverage));
+    depth[j]=z;
+   }
+  }
+ }
+ float scale;
+ void paint(Plane &plane,Frame f,U*out,int frame){
+  auto &cam=plane.cam;auto &st=cam.g;
+  scale=1.f/cam.k;
+  V center={},tip={},d1={};
+  for(auto &g:f.strands){center=center+g[0];tip=tip+g[3];d1=d1+g[1];}
+  center=center*(1.f/112);tip=tip*(1.f/112);d1=d1*(1.f/112);
+  V axis=unit(center-d1);
+  // Enter gently, unload in contact, then draw the tuft clear. For a
+  // long through-stroke the entry and release occur outside this lens.
+  int left=st.end-1-frame;
+  float away=st.sweep?0.f:ease(max((7-frame+st.start)/7.f,(11-left)/9.f));
+  bool approaching=!st.sweep&&frame<st.start+7;
+  bool departing=!st.sweep&&left<11;
+  float press=1-away;
+  V exit=unit(V{axis.x,axis.y,.60f});
+  V offset=exit*(away*(approaching?.83f:1.22f)*st.width);
+  offset.z+=sqrtf(away)*st.width*.12f;
+  for(auto &g:f.strands)for(auto &v:g)v=v+offset;
+  center=center+offset;
+  float focus=cam.point(tip).z;
+  float foot=f.radius*8;
+  fill(shade.begin(),shade.end(),0.f);
+  // Project each guide hair towards the support and broaden the penumbra on lift.
+  for(auto &g:f.strands){
+   for(int k=0;k<=22;k++){
+    float t=1.f-k/28.f,a=1-t;
+    V p=g[0]*(a*a*a)+g[1]*(3*a*a*t)+g[2]*(3*t*t*a)+g[3]*(t*t*t);
+    V q=cam.point({p.x+.39f*p.z,p.y-.41f*p.z,0});
+    float r=(f.radius+.19f*p.z)*cam.k*.72f+4;
+    float weight=.35f*press/(1+p.z*.074f);
+    int ox=q.x*.5f,oy=q.y*.5f;
+    for(int y=max(0,int(oy-r));y<=min(H/2-1,int(oy+r));y++){
+      float dist=(oy-y)*(oy-y);
+      for(int x=max(0,int(ox-r));x<=min(W/2-1,int(ox+r));x++){
+       float m=weight*(1-((ox-x)*(ox-x)+dist)/(r*r));
+       shade[y*(W/2)+x]=max(shade[y*(W/2)+x],m);
+      }
+    }
+   }
+  }
+  for(int y=0;y<H;y++){
+   float dep=-((H*.5f-y)/cam.k+st.z*cam.c)*cam.c/cam.s;
+   for(int x=0;x<W;x++){
+    int j=y*W+x;
+    auto &b=plane.tex[j];
+    // Track the native per-texel contact time. Keep the transition
+    // about one screen pixel wide in travel, even on long sweeps.
+    float progress=approaching?0.f:departing||f.f>=.999f?1.f:
+                   ease((f.f-b.phase)*(st.sweep?210.f:110.f)+.33f);
+    float sh=shade[(y/2)*(W/2)+x/2];
+    col[j]=tint(blend(b.a,b.b,int(256*progress)),1.f-sh);
+    depth[j]=dep+((1-progress)*b.z0+progress*b.z1)/cam.s;
+   }
+  }
+  float R=clamp(st.width*.122f,8.f,19.f);
+  V socket=center+axis*R*.61f;
+  auto cyl=[&](float l,float h,float r,V c,float spec,bool metal=true){capsule(cam.point(socket+axis*l),cam.point(socket+axis*h),cam.k*r,c,spec,metal);};
+  cyl(46,680,13,{25,91,94},48,false);cyl(-3,47,R,{165,151,127},72);cyl(39,46,R*.997f,{112,88,56},40);
+  V oil=color(U(f.ink));
+  // Guide each tuft with the solved contact coordinates (six cells per quarter mm).
+  // Release into the hand replay as the brush leaves the support.
+  float ramp=1;
+  auto& stock=*plane.src;
+  for(int h=0;h<112;h++){
+   auto g=f.strands[h];
+   for(int n=0;n<10;n++){
+    int id=h*989+n*19+12345;
+    float phi=noise(id)*6.2831853f;
+    float a=cosf(phi)*f.radius*1.11f,b=sinf(phi)*f.radius*.99f;
+    float jitter=noise(id+1)-.5f;
+    V adj{a,b,.65f*jitter};
+    V p0=g[0]+adj+axis*(R*.62f),p1=g[1]+adj*1.16f,p2=g[2]+adj*1.28f,p3=g[3]+adj*1.2f;
+    float size=clamp(f.radius*(.101f+.081f*noise(id+8)),.055f,.238f);
+    float support=plane.level(p3.x,p3.y,f.f);
+    p3.z=support+max(size+.02f,p3.z-f.radius-.5f+size+.45f*jitter);
+    p2.z-=f.radius*.63f;
+    p1.z-=press*3.4f;
+    p3.x+=.72f*jitter;p3.y+=.61f*jitter;
+    float scatter=noise(h*111+21);
+    float stray=(scatter>.91f?1.75f:.45f)*f.radius;
+    p3.x+=stray*(noise(h*37)-.5f);p3.y+=stray*(noise(h*59)-.5f);
+    p3.z+=stray*sat(scatter*9-8.25f);
+    p2.y+=a*.82f; p2.x+=b*.62f;
+    int hair=(h*10+n)*stock.hairs/1120;
+    float rod[7];stock.tip(f.f,hair,rod);
+    V point={rod[0]/6.f-500,500-rod[1]/6.f,0};
+    // Preserve independent root depth along the brush.
+
+    point.x+=.21f*jitter+.025f*(g[3].x-tip.x-offset.x);
+    point.y+=.21f*jitter+.025f*(g[3].y-tip.y-offset.y);
+    point.z=plane.level(point.x,point.y,f.f)+size+.025f+rod[2]/250;
+    point=point+offset;
+    V shift=(point-p3)*ramp;
+    p3=p3+shift;p2=p2+shift*.72f;p1=p1+shift*.24f;
+    p2.z+=ramp*rod[3]*.0013f;
+    p2.x+=ramp*rod[4]*.001f;
+    p1.y+=ramp*rod[5]*2;
+    V tan=mix(V{91,48,24},V{220,182,127},noise(id+2));
+    float wet=.52f+.17f*(noise(h*193)-.5f)+.09f*jitter+.15f*f.f;
+    // The roots are sorted across the ferrule, as in the two-tone
+    // charge in wet.inc. Keep each load visible down to its contact.
+    V tintOil=mix(oil,color(st.other),(hair+.5f)/stock.hairs);
+    float variation=.90f+.14f*noise(id+4)+.07f*noise(73*h);
+    V prev=cam.point(p0);
+    for(int j=1;j<=26;j++){
+     float t=j/26.f,u=1-t;
+     V p=p0*(u*u*u)+p1*(3*u*u*t)+p2*(3*u*t*t)+p3*(t*t*t);
+     p.z=max(size+.02f+(p.z<4.f?plane.level(p.x,p.y,f.f):0.f),p.z);
+     V next=cam.point(p);float satn=ease((t-wet)*7.7f);
+     float radius=max(.54f,cam.k*size*(1.07f-.23f*t+.83f*satn));
+     capsule(prev,next,radius,mix(tan,tintOil*(variation*1.045f),satn),6+satn*(16+27*noise(id+5)));
+     prev=next;
+    }
+   }
+  }
+  // Shallow depth of field, focal plane through the bristle tips.
+  for(int i=0;i<S;i++){
+   int y=i/W,x=i%W;
+   float defocus=max(0.f,abs(depth[i]-focus)*cam.k-57.f);
+   int rad=min(18,int((st.sweep?.013f:.010f)*defocus));
+   if(rad==0){soft[i]=col[i];continue;}
+   int lo=max(-x,-rad),hi=min(W-1-x,rad);
+   V sum={};for(int p=lo;p<=hi;p++)sum=sum+color(col[i+p]);
+   soft[i]=rgb(sum*(1.f/(hi-lo+1)));
+  }
+  for(int i=0;i<S;i++){
+   int y=i/W,x=i%W;
+   float defocus=max(0.f,abs(depth[i]-focus)*cam.k-57.f);
+   int rad=min(18,int((st.sweep?.013f:.010f)*defocus));
+   int lo=max(-y,-rad),hi=min(H-1-y,rad);
+   V sum={};for(int p=lo;p<=hi;p++)sum=sum+color(soft[i+p*W]);
+   float dx=x*1.f/W-.5f,dy=y*1.f/H-.5f;
+   out[i]=rgb(sum*((1.06f-.29f*(dx*dx+dy*dy))/(hi-lo+1)));
+  }
+ }
+};
+int main(int argc,char**argv){
+
+ auto poses=bytes<Frame>("poses.bin");auto meta=bytes<Meta>("meta.bin");
+ for(size_t i=0;i<size(sets);i++){
+  auto st=sets[i];Stock stock;stock.read(st.id);Plane plane(st,stock);int n=argc==1?st.end-st.start:argc-1;
+  vector<B> output(S*3/2*n);
+  #pragma omp parallel
+  {
+   Lens lens;vector<U> pix(S);
+   #pragma omp for schedule(dynamic)
+   for(int k=0;k<n;k++){
+    int j=st.start+(argc==1?k:atoi(argv[k+1]));auto m=meta.at(j);
+    auto &f=poses[m.first+m.n/2];assert(int(f.i)==st.id);lens.paint(plane,f,pix.data(),j);
+    yuv(pix.data(),output.data()+k*S*3/2);
+   }
+  }
+  fwrite(output.data(),1,output.size(),stdout);fprintf(stderr,"done %zu\n",i);
+ }
+}

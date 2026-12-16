@@ -36,21 +36,23 @@ struct Axis {
         return h;
     }
 };
-inline void build(vector<Cell>& grid,int n,float pitch,float* out){
-    Axis warp(n,pitch,379),weft(n,pitch,821);
+inline void build(vector<Cell>& grid,int n,float pitch,float* out,int ox=0,int oy=0,int span=0){
+    if(!span)span=n;
+    Axis warp(span,pitch,379),weft(span,pitch,821);
     // A coarse cell integrates multiple threads. Filter unresolved relief.
     float filter=1.f/(1.f+sq(pitch/1.13f));
     #pragma omp parallel for if(n>=512) num_threads(4)
     for(int y=0;y<n;y++)for(int x=0;x<n;x++){
-        float u=(x+.5f)*pitch,v=(y+.5f)*pitch;
+        int gx=x+ox,gy=y+oy;
+        float u=(gx+.5f)*pitch,v=(gy+.5f)*pitch;
         auto crossing=[](const Axis& a,int i,float p){
             int k=a.near[i];
             return k-int(p<.5f*(a.yarn[k-1].center+a.yarn[k].center));
         };
-        float a=warp.height(x,u,v,crossing(weft,y,v),0);
-        float b=weft.height(y,v,u,crossing(warp,x,u),1);
+        float a=warp.height(gx,u,v,crossing(weft,gy,v),0);
+        float b=weft.height(gy,v,u,crossing(warp,gx,u),1);
         int idx=y*n+x;
-        float z=5.f+filter*(fmaxf(a,b)-3.55f+.53f*(noise(idx,337)-.5f));
+        float z=5.f+filter*(fmaxf(a,b)-3.55f+.53f*(noise(gy*span+gx,337)-.5f));
         grid[idx].structure=1;
         grid[idx].tooth=out[idx]=z;
     }

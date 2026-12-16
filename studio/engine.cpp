@@ -218,3 +218,15 @@ extern "C" int charge(Cell* cells,int w,int h,float clock,float opacity,float dr
     }
     return 0;
 }
+extern "C" int origin14(Engine* e,float pitch,float* out,int x,int y,int side){
+    try{
+        if(x<0||y<0||max(x,y)+e->side>side||side>32000)return -1;
+        fill(e->cells.begin(),e->cells.end(),Cell{});
+        linen::build(e->cells,e->side,pitch,out,x,y,side);
+        if(e->gpu.enabled()){
+            e->gpu.call("cuCtxSetCurrent",e->gpu.context);
+            e->gpu.buffer(0,e->cells);
+        }
+        return 0;
+    }catch(const exception& ex){last=ex.what();return -1;}
+}

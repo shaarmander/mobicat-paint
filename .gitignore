@@ -31,3 +31,9 @@ __pycache__/
 /build/studio8/
 /build/studio12/
 /studio/liblens13.so
+/build/studio14/
+/build/studio15/
+/work-*/
+*.blend1
+/studio/easel/Amberlight.blend
+/studio/reel15/room/Walnut.blend

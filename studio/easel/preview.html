@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mobicat • Palm Salon</title>
+<style>
+*{box-sizing:border-box}body{background:#100f16;color:#fff;margin:0;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:100dvh}
+main{width:min(100%,980px);display:flex;align-items:center;justify-content:center;gap:5vw;padding:16px}
+canvas{background:#161421;width:min(53dvh,55vw);height:auto;border-radius:5px;touch-action:none;cursor:crosshair;box-shadow:0 15px 50px #05040b}
+section{max-width:330px}h1{font:normal 48px/1 Georgia;margin:.22em 0 .4em}small{letter-spacing:.22em;font-size:11px;color:#ff96c8;font-weight:bold}p{color:#c2bccd;line-height:1.5}
+nav{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #47414f;background:#211d29;border-radius:28px;color:#fcf8ff;padding:11px 16px;font:600 14px system-ui;cursor:pointer}button[aria-pressed=true]{background:#ffafce;color:#260819;border-color:#ffafce}
+#err{color:#fda} @media(max-width:720px){main{flex-direction:column;gap:12px;padding:8px}canvas{width:min(100%,38dvh)}section{max-width:100%;text-align:center}h1,small{display:none}p{margin:0 0 10px;font-size:14px}nav{justify-content:center}button{font-size:13px;padding:9px 12px}}
+</style>
+<main><canvas width="1080" height="1920" aria-label="Interactive painting. Drag to move the light."></canvas><section>
+<small>MOBICAT &nbsp; / &nbsp; OIL STUDY</small><h1>Palm Salon</h1><p>Drag across the canvas to move the key light. Watch the glints follow the ridges of the paint.</p>
+<nav><button id="sweep" aria-pressed="false">Sweep light</button><button id="zoom" aria-pressed="false">Close-up</button><button id="reset">Reset</button></nav>
+<div id="err" role="status">Loading the oil surface…</div></section></main>
+<script>
+const $=s=>document.querySelector(s),canvas=$('canvas'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
+const vertex=`#version 300 es
+out vec2 uv;
+void main(){
+ vec2 q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+ uv=vec2(q.x,1.-q.y);gl_Position=vec4(2.*q-1.,0.,1.);
+}`;
+const frag=`#version 300 es
+precision highp float;
+in vec2 uv;out vec4 result;
+uniform vec3 lamp;uniform bool closeup;
+uniform sampler2D room,albedo,relief;
+__SHADER__
+void main(){
+ vec2 p=uv*vec2(1080.,1920.);
+ mat3 M=mat3(__MATRIX__);
+ vec3 hp=M*vec3(p,1.);
+ vec2 st=hp.xy/hp.z;
+ if(closeup)st=vec2(.5,.5)+(uv-.5)*vec2(.53,.94222);
+ float edge=min(min(st.x,1.-st.x),min(st.y,1.-st.y));
+ vec3 b=texture(room,uv).rgb;
+ if(edge<=0.){result=vec4(b,1.);return;}
+ vec4 a=texture(albedo,st),n=texture(relief,st);
+ vec3 N=normalize(vec3((n.rg*255.-128.)*.0175,1.));
+ vec3 c=oilLight(a.rgb*a.rgb,N,a.a,n.b,n.a,vec3((st-.5)*vec2(102.,102.45),0.),vec3(20.,-52.44,242.1),lamp,1.,1.);
+ result=vec4(mix(b,c*(1.-.084*exp(-165.*edge)),clamp(edge*835.-.31,0.,1.)),1.);
+}`;
+function shader(type,txt){
+ let s=gl.createShader(type);gl.shaderSource(s,txt);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s
+}
+async function main(){
+ if(!gl)throw Error('Open this file in a browser with WebGL 2 enabled.');
+ let prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ gl.useProgram(prog);
+ let u=name=>gl.getUniformLocation(prog,name);
+ gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+ const files=['__ROOM__','__COLOR__','__NORMAL__'];
+ for(let j=0;j<3;j++){
+   let img=await (await fetch(files[j])).blob();
+   const bitmap=await createImageBitmap(img,{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+   gl.activeTexture(gl.TEXTURE0+j);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);bitmap.close();
+   for(let key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+   for(let key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+   gl.uniform1i(u(['room','albedo','relief'][j]),j);
+ }
+ let near=false,auto=false,x=-84,y=-92;
+ const draw=()=>{
+   gl.uniform1i(u('closeup'),near);gl.uniform3f(u('lamp'),x,y,114);gl.drawArrays(gl.TRIANGLES,0,3);
+   $('#zoom').setAttribute('aria-pressed',near);$('#sweep').setAttribute('aria-pressed',auto);
+ };
+ function loop(t){if(!auto)return;x=139*Math.sin(t/1370);y=-60+51*Math.cos(t/1450);draw();requestAnimationFrame(loop)}
+ $('#sweep').onclick=()=>{auto=!auto;draw();if(auto)requestAnimationFrame(loop)};
+ $('#zoom').onclick=()=>{near=!near;draw()};
+ $('#reset').onclick=()=>{near=false;auto=false;x=-84;y=-92;draw()};
+ function move(e){auto=false;const box=canvas.getBoundingClientRect();x=((e.clientX-box.left)/box.width-.5)*342;y=((e.clientY-box.top)/box.height-.5)*(near?288:522);draw()}
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e)};
+ canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))move(e)};
+ draw();$('#err').textContent='';document.body.dataset.ready='true'
+}
+main().catch(e=>{$('#err').textContent=e.message;console.error(e)});
+</script></html>

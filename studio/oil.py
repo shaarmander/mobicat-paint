@@ -136,6 +136,7 @@ class Trace:
     fibres: object = None
     steps: int = 0
     cell_ul: float = 0.0
+    active_bricks: int = 0
 
     def recovered(self):
         amount = self.raw[:, :, 7].sum(dtype=float)
@@ -148,13 +149,15 @@ class Trace:
 
 class Board:
     def __init__(self, side=1024, span=None, opacity=0.135, solver="guide", *, compliance=1.0, step_fraction=0.72):
-        self.quality = ("guide", "dense", "fine", "coupled").index(solver)
+        self.quality = ("guide", "dense", "fine", "coupled", "studio").index(solver)
         self.brushes = {}
+        self.continuation = self.more = False
+        self.active_bricks = 0
         self.compliance = compliance
         self.step_fraction = step_fraction
         if span is None:
-            span = side / 10 if solver == "coupled" else 1000
-        if solver == "coupled" and span * 250 > side * 30.00001:
+            span = side / 10 if solver in ("coupled","studio") else 1000
+        if solver in ("coupled","studio") and span * 250 > side * 30.00001:
             raise ValueError("Coupled boards require <=30 um cells. Use span=side/10 for 25 um.")
         self.solver = solver
         if not 32 <= side <= 4096 or span <= 0:
@@ -196,6 +199,13 @@ class Board:
         check(lib.snapshot(self.ptr, x, y, w, h, a.ctypes.data, int(restore is not None)))
         return a
 
+    def rack(self, m):
+        from .medium import ferrule
+        if self.quality == 4 and m.tool == 'knife':
+            from .coupled import edge
+            return edge(m.width, self.pitch)
+        return ferrule(m.tool)
+
     def mark(self, m, trial=False, *, samples=0, capture=None):
         if not self.ptr:
             raise RuntimeError("Closed")
@@ -209,9 +219,8 @@ class Board:
         residual, when = self.sets.get(m.tool, (0.0, 0.0))
         offset = residual * np.exp(-(self.clock - when) / 4.0)
         r = 0.79 * p[:, 2:3] + abs(offset) + 3 * self.pitch
-        if self.quality == 3:
-            from .medium import ferrule
-            roots, shape = ferrule(m.tool)
+        if self.quality >= 3:
+            roots, shape = self.rack(m)
             if not len(roots):
                 raise ValueError("Coupled mode requires a bristled brush")
             if not np.isfinite(m.speed) or not np.isfinite(m.load):
@@ -251,7 +260,7 @@ class Board:
         )
         from .medium import ferrule
 
-        roots, shape = ferrule(m.tool if self.quality else "knife")
+        roots, shape = self.rack(m) if self.quality else ferrule("knife")
         if not (0 <= m.binder <= 1 and 0 < m.drytime <= 1.0e10 and 0 < m.scatter <= 20):
             raise ValueError("Invalid oil recipe")
         cmd += np.array([len(roots), self.quality], "i").tobytes()
@@ -265,7 +274,7 @@ class Board:
         if trial or capture:
             saved = self.saved(box)
         try:
-            if self.quality == 3:
+            if self.quality >= 3:
                 from .coupled import advance
                 start, hairs, steps = advance(self, m, cmd, p, roots, shape, out, guides, k, second,
                                                trial, samples, capture)
@@ -280,8 +289,8 @@ class Board:
                 self.saved(box, saved)
         area = (self.pitch * 0.25) ** 2 * 0.001
         t = length * 0.25 / m.speed
-        if self.quality == 3:
-            t += .0216
+        if self.quality >= 3:
+            t += .0108 * (2 - int(self.more) - int(self.continuation))
         v = Trace(
             box,
             out,
@@ -289,12 +298,12 @@ class Board:
             guides,
             float(out[:, :, 6].sum(dtype=float) * area),
             float(out[:, :, 7].sum(dtype=float) * area),
-            t, start, hairs, steps, area,
+            t, start, hairs, steps, area, self.active_bricks,
         )
         if not trial:
             self.rgb[v.region()] = encode(out[:, :, :3])
             self.depth[v.region()] = out[:, :, 3]
-            if v.ink or v.pickup or (self.quality == 3 and m.pressure > 0):
+            if v.ink or v.pickup or (self.quality >= 3 and m.pressure > 0):
                 # Batches may paint for a long time without an explicit pause.
                 if self._wet and self.clock - self._wet[0][1] > 15:
                     self._wet = [item for item in self._wet if self.clock - item[1] <= 15]
