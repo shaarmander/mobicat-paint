@@ -4,7 +4,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 dest=$(realpath -m "${1:-field}")
 mkdir -p "$dest"
-if [[ ! -f "$dest/field.png" || ! -f "$dest/field.json" ]]; then
+if [[ ! -f "$dest/field.png" || ! -f "$dest/field.json" || "$src/../easel/easel.py" -nt "$dest/field.png" ]]; then
   blender -b -t 5 --python-exit-code 1 -P "$src/easel.py" -- "$dest"
 fi
 python "$src/prepare.py" "$dest"

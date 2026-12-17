@@ -74,6 +74,9 @@ bool turn=false,stain=false,touchdown=false;
 bool turn=false,stain=false;
 #endif
 
+#ifdef MOBICAT_ATELIER
+#include "paintbox.inc"
+#endif
 vector<U> colors;
 void apply(Mark& m,Control op,bool trial=false){
     auto &h=m.h;
@@ -116,6 +119,9 @@ void apply(Mark& m,Control op,bool trial=false){
                 p*=.035f+.965f*f*f*(3-2*f);
             }
 #endif
+            #ifdef MOBICAT_ATELIER
+            p*=m.g.press(t);
+#endif
             float pressure=p*force;
             m.hits[y*m.w+x]={bytecase(255*t),bytecase(125*pressure)};
             int lane=clamp(int((lat+1)*.5f*G),0,G-1);
@@ -130,6 +136,9 @@ void apply(Mark& m,Control op,bool trial=false){
                 float bite=sat(.5f+(pt.tooth-100)*.032f);
                 lay*=max(0.f,1.22f+(1-sat((h.load-18)/52.f))*(1.85f*oil+.68f*bite-1.63f-.45f*abs(lat)-.23f*t));
                 if(comb && h.width>3)lay*=sat((oil-.29f)*2.4f);
+#ifdef MOBICAT_ATELIER
+                if(turn && m.g.gain<.7f)lay*=sat(.05f+.53f*bite+oil);
+#endif
             }
             if(turn){
                 // The outer bundles carry less paint, in uneven tracks. They
@@ -170,6 +179,10 @@ void apply(Mark& m,Control op,bool trial=false){
     if(record)colors.assign(G*steps,0);
 #ifdef MOBICAT_MODELING
     // Synchronize neighboring strips every four slices, outside the pixel loop.
+    #ifdef MOBICAT_ATELIER
+    if(h.load>0)loadBrush(m,op,slice,steps,available);
+    auto &charge=box.charges[op.brush];
+#endif
     double budget[G]{};
     for(int l=0;l<G;l++){
         double left=demand>0?available/demand:0;
@@ -225,7 +238,21 @@ void apply(Mark& m,Control op,bool trial=false){
             }
 #ifdef MOBICAT_MODELING
             double take=min(budget[l],v.demand);
+            #ifdef MOBICAT_ATELIER
+            if(h.load>0){
+                auto &lane=charge[l];
+                // A depleted charge transitions into dry brush over the
+                // remainder of the path instead of cutting off in a line.
+                double fraction=lane.v/max(1e-10,budget[l]);
+                take=min({take,lane.v,take*fraction*(1.06-.12*i/steps)});
+                lane.draw(take,fresh);
+            }
+#endif
+#ifdef MOBICAT_ATELIER
+            budget[l]-=min(budget[l],v.demand);
+#else
             budget[l]-=take;
+#endif
 #else
             double take=min(budget,v.demand);
             budget-=take;
@@ -283,6 +310,9 @@ void apply(Mark& m,Control op,bool trial=false){
     for(auto &l:brush.strip)held+=l.held.v;
     m.feed=(fed+returned)*dV;m.sink=lifted*dV;m.cnt=count;
     if(trial)return;
+#ifdef MOBICAT_ATELIER
+    record18(m,op,fed);
+#endif
     if(record){
         ofstream tips("transfer"+to_string(h.idx)+".bin",ios::binary);
         tips.write((char*)colors.data(),colors.size()*sizeof(U));

@@ -6,6 +6,7 @@ int main(){
  ifstream steps("exposures.txt"),paint("oil.bin",ios::binary),mixes("palette.txt");
  int n,seen=-1,lens,target,duration,start,time=0;steps>>n;assert(steps);
  Palette palette;
+ ofstream props("tools.csv");
  ofstream rig("rig.csv"),frames("tiles.rgb",ios::binary),table("mix.rgb",ios::binary);
  vector<OilTexel> art(N*N);
  vector<unsigned char> tile(400*400*3),tray(336*96*3);
@@ -22,6 +23,12 @@ int main(){
      seen++;
    }
    if(lens!=2){
+     for(int k=0;k<Palette::K;k++){
+       auto q=Bench::pose(palette,k);
+       props<<time+1<<","<<k<<","<<palette.paint[k]<<","<<q.length;
+       for(auto v:{q.base,q.axis,q.cap,q.capAxis})props<<","<<v.r<<","<<v.g<<","<<v.b;
+       props<<"\n";
+     }
      rig<<time+1<<","<<lens<<","<<seen<<","<<palette.tx<<","<<palette.ty<<","<<palette.angle<<"\n";
      #pragma omp parallel for
      for(int y=0;y<400;y++)for(int x=0;x<400;x++){
@@ -42,7 +49,10 @@ int main(){
    }
    time+=duration;
  }
- assert(time==1710&&seen==n);
+ int total=1710;
+ ifstream durationFile("duration.txt");
+ if(durationFile)durationFile>>total;
+ assert(time==total&&seen==n);
  ofstream finish("finish.oil",ios::binary);
  finish.write((char*)art.data(),N*N*sizeof(OilTexel));
 }

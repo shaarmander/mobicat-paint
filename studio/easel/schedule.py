@@ -11,11 +11,34 @@ def project(pts):
         A.extend([[x,y,1,0,0,0,-x*u,-y*u],[0,0,0,x,y,1,-x*v,-y*v]])
         B.extend([u,v])
     return np.linalg.solve(A,B)
+def shelf_ready():
+    return all((ROOT/(name+'-shelf.png')).is_file() for name in ('hero','detail'))
+
+def prepare_shelf():
+    """Bake empty camera crops once when Blender is available."""
+    import shutil, subprocess, sys
+    if not shelf_ready() and shutil.which("blender"):
+        subprocess.run(["blender","-b","--python-exit-code","1","-P",
+                        str(ROOT/"bench_plate.py")],check=True)
+    marker=Path("static-shelf")
+    if shelf_ready():
+        marker.unlink(missing_ok=True)
+        return True
+    marker.touch()
+    print("No Blender or empty shelf crops. Using static tubes in the studio.",file=sys.stderr)
+    return False
+
 def pack():
+    animated=prepare_shelf()
     for name in ['hero','detail']:
         with Image.open(ROOT/(name+'.png')) as image:
             assert image.size==(1080,1920)
-            Path(name+'.rgb').write_bytes(image.convert('RGB').tobytes())
+            # Replace the old still-life strip with the bare Cycles shelf.
+            image=image.convert('RGB')
+            if animated:
+                with Image.open(ROOT/(name+'-shelf.png')) as shelf:
+                    image.paste(shelf,(0,1312 if name=='hero' else 1310))
+            Path(name+'.rgb').write_bytes(image.tobytes())
         cfg=json.loads((ROOT/(name+'.json')).read_text())
         np.savetxt(name+'.matrix', np.r_[project(cfg['face']),project(cfg['tray']),project(cfg['cat']),project(cfg['clock']),cfg['eye']])
     Path('cat.raw').write_bytes(Image.open(ROOT/'cat-mask.png').convert('L').tobytes())
@@ -28,7 +51,10 @@ def pack():
             fresh=[float(row['fresh_ul']) for row in csv.DictReader(stream)]
     with open('palette.txt','w') as out:
         for stroke,trace in zip(map(json.loads,open('marks.jsonl')),csv.DictReader(open('trace.csv'))):
-            print(int(stroke['paint'],16),int(stroke.get('other') or stroke['paint'],16),fresh[int(trace['index'])] if fresh is not None else trace['laid_ul'],stroke['pressure'],file=out)
+            volume=stroke.get('dip_ul')
+            if volume is None:
+                volume=fresh[int(trace['index'])] if fresh is not None else trace['laid_ul']
+            print(int(stroke['paint'],16),int(stroke.get('other') or stroke['paint'],16),volume,stroke['pressure'],file=out)
 def closing_move():
     """Subpixel crops of the hero camera, shared by the film and Blender."""
     cfg=Path('finish.json')

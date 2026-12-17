@@ -3,11 +3,19 @@ import json, numpy as np, struct
 from studio.oil import spline,spectrum,TYPES
 from studio.medium import ferrule
 G=[json.loads(l) for l in open('marks.jsonl')]
+active=bool(G and "gesture" in G[0])
+if active:
+ from atelier import write
+ write(G)
 heroes=[i for i,d in enumerate(G) if d.get('close')]
 mode=os.environ.get("MOBICAT_MODE")
 if mode=="studio":
  from studio.features import select
- groups=select(G)
+ groups=select(G, maximum=7) if active else select(G)
+ if active:
+  with open('windows.txt','w') as windows:
+   for g in groups:
+    for j in g['ids']:print(j,g['width'],file=windows)
  json.dump(groups,open('groups.json','w'))
  centers={i:(g['x'],g['y']) for g in groups for i in g['ids']}
  heroes=sorted(centers)

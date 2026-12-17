@@ -44,23 +44,7 @@ cube(0,-26,57.11,87,37,.6,material('877262',.27,.1,.025),.29)
 for x in (-34,34):
     rod((x,-30,53.8),(x,-2.2,32),1.14,brass)
     cube(x,-19,52.4,3.21,31.5,3.14,oakX,.25)
-palette=['edf0dc','ffcc27','cd6522','b62d13','60222b','212755','184563','174633','191319']
-graphite=material('292426',.42);foil=material('d6c9ac',.36,.45,.015)
-for i,c in enumerate(palette):
-    mat=material(c,.285,0,.012)
-    x=-30+i*7.09
-    tube=Vector((x,-11,57));v=Vector((u(-.08,.08),.36,.94)).normalized()
-    spin(tube,v,[(.3,1.12),(1.6,1.27),(2,1.91),(2.4,2.18),(9.45,2.25),(12.32,2.53)],foil,
-        twist=lambda a,b,d,t:(a,b*max(.08,min(1,(12.5-d)/4)),d))
-    spin(tube,v,[(0,1.12),(1.35,1.15)],graphite,steps=14)
-    spin(tube,v,[(2.82,2.25),(6.5,2.26)],mat)
-    spin(tube,v,[(6.6,2.26),(6.85,2.26)],brass)
-    spin(tube,v,[(7.06,2.26),(7.75,2.26)],silk)
-    cube(*(tube+12.06*v),5.35,.75,.75,steel)
-    for j in range(4):
-        rad=1.61-j*.21
-        spin((x+u(-.87,.84),-16+u(-1,1),57.31),(0,0,1),[(0,rad),(rad*.35,rad*.9),(rad*.58,rad*.68),(rad,rad*.05)],mat,.79,
-             lambda a,b,d,t:(a+.47*d*d,b+.28*d,d*(.76+.18*sin(3*t))),steps=22)
+# Tubes and paint are placed by the exposure renderer.
 # Brass cups with real brush geometry
 cx,cy=38,-18
 spin((cx,cy,56.8),(0,0,1),[(0,4.2),(1.2,4.41),(12,4.77),(12.4,4.8),(12.61,4.61),(12,4.31),(1.2,4)],brass)

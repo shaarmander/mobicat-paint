@@ -2,7 +2,8 @@
 data=Path(os.environ['PAINT_DIR']).resolve()
 info=json.loads((data/'rig.json').read_text())
 side=info['side'];rows=info['rows']
-scene.frame_start=1;scene.frame_end=1710;scene.render.fps=24
+finish_frame=1+int((data/'closing.txt').read_text().splitlines()[-1].split()[0])
+scene.frame_start=1;scene.frame_end=finish_frame;scene.render.fps=24
 scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=.01
 def held(id):
     if id.animation_data:
@@ -72,11 +73,45 @@ rod((-1,0,.21),(2.7,0,1.1),.33,brass).parent=knife
 spin((2.6,0,1.1),(1,0,0),[(0,.68),(1,.95),(7,1.05),(13,1.21),(14.2,.81),(14.6,.12)],pole).parent=knife
 spin((2.5,0,1.1),(1,0,0),[(0,.8),(.42,.98),(1.2,1)],brass).parent=knife
 for f,lens,n,x,y,angle in rows:
-    if not n:x,y,angle=583,174,.04
     knife.location=(-42+x*.1,-19-y*.1,57.47)
-    knife.rotation_euler.z=-math.atan(angle)
+    knife.rotation_euler.z=-angle
     knife.keyframe_insert('location',frame=f);knife.keyframe_insert('rotation_euler',frame=f)
 held(knife)
+# Export the same measured tube positions, detached cap poses and roll lengths.
+import csv
+supply={}
+foil=material('c6bfb0',.34,.62)
+graphite=material('31251f',.45)
+def place(part,f,point,axis,stretch=1):
+    x,y,z=point
+    part.location=(x*.1-42,-19-y*.1,57.60+z*.1)
+    part.rotation_mode='QUATERNION'
+    part.rotation_quaternion=Vector((axis[0],-axis[1],axis[2])).to_track_quat('Z','Y')
+    part.scale.z=stretch
+    for key in ('location','rotation_quaternion','scale'):
+        part.keyframe_insert(key,frame=f)
+with (data/'tools.csv').open() as log:
+    for row in csv.reader(log):
+        f,k,col,length,*v=map(float,row)
+        if k not in supply:
+            body=pivot('Crimped paint tube',(0,0,0))
+            lid=pivot('Ribbed cap',(0,0,0))
+            pigment=material(f'{int(col):06x}',.35)
+            def section(parent,profile,mat):
+                spin((0,0,0),(0,0,1),profile,mat,steps=32).parent=parent
+            section(body,[(0,.72),(1.26,.8),(2.3,1.91),(8.2,1.92)],foil)
+            section(body,[(3,1.97),(5.9,1.97)],pigment)
+            section(body,[(6,1.93),(8.4,1.94)],silk)
+            spin((0,0,0),(0,0,1),[(8.4,1.95),(10,2.1),(12,2.31)],foil,
+                 twist=lambda a,b,d,t:(a,b*max(.09,(12-d)/3.6),d)).parent=body
+            cube(0,0,12,4.92,.6,.52,foil).parent=body
+            section(lid,[(0,1.08),(.1,1.21),(1.5,1.16),(1.6,1.02)],graphite)
+            supply[k]=(body,lid)
+        body,lid=supply[k]
+        place(body,f,v[0:3],v[3:6],length/120)
+        place(lid,f,v[6:9],v[9:12])
+for body,lid in supply.values():
+    held(body);held(lid)
 group('12 Animated paint and palette')
 for name,duration,reach,width,y in [('Hours',720,5.96,.59,115.25),('Minutes',60,8.41,.48,114.88)]:
     hand=pivot('Clock • '+name,(-97,y,121.3))
@@ -88,9 +123,9 @@ for name,duration,reach,width,y in [('Hours',720,5.96,.59,115.25),('Minutes',60,
 rod((-97,115.5,121.3),(-97,114.32,121.3),1.05,brass)
 rod((-97,114.32,121.3),(-97,114,121.3),.45,black)
 group('09 Carriage clock')
-scene.frame_set(1346)
+scene.frame_set(int(rows[-1][0]))
 scene.timeline_markers.new('Bare linen',frame=1)
-scene.timeline_markers.new('Final oil surface',frame=1346)
-scene['Timeline']='1–1710 • 24 fps • each exposure uses its recorded pigment state'
-scene.timeline_markers.new('Move into the paint',frame=1381)
-scene.timeline_markers.new('Final framing',frame=1689)
+scene.timeline_markers.new('Final oil surface',frame=int(rows[-1][0]))
+scene['Timeline']=f'1–{finish_frame} • 24 fps • each exposure uses its recorded pigment state'
+scene.timeline_markers.new('Move into the paint',frame=int((data/'closing.txt').read_text().split()[0])+1)
+scene.timeline_markers.new('Final framing',frame=finish_frame-21)

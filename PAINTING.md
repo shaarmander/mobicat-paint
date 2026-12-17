@@ -89,3 +89,32 @@ To check the transfer behavior, run `python session/test_seams.py work-orchard-w
 ## Game backgrounds
 
 For a live game background, build the standard studio reel first and run `bash ../studio/field/build.sh` in its work folder. See the [live capture guide](studio/field/README.md) for the silent overlay, camera movement and OBS setup.
+
+## Atelier mode, milestones 16–18
+
+For a new custom wet study, pass `--atelier` to `rebuild.sh`. This enables the modeled planner and bristle crossflow. Without that flag the previous workflow is preserved. The Polymorph example uses the same authored sketch as the earlier Orchard study. It does not require an icon to paint.
+
+```sh
+bash rebuild.sh --input examples/orchard.json --preserve-order --strict --atelier
+cd work-orchard-wet
+python check_atelier.py
+python ../studio/easel/compare_reel.py /path/to/your/reference.png Comparison.mp4
+```
+
+Use a new input basename to keep an existing work folder intact. The optional final command appends five seconds to the studio video, with the finished simulation above the supplied reference. It writes a silent vertical movie and checks the decoded output against the 90-second ceiling.
+
+### 16. Finite mixtures
+
+The seven tube colors in session/atelier.py are spectral approximations. Each tube starts with 37 mL. A constrained fit produces nonnegative volume fractions that sum to one. A mixture on the palette has two sides. The brush picks up different amounts from each according to lane position and initial roll. Similar mixtures can be revisited. The planner estimates a reserve from up to three upcoming compatible marks on the same brush. The live solver checks what is still available, transfers excess to neighboring dry bundles and spends the charge as it advances.
+
+The palette stock, carried fresh paint, wipes and delivered material balance independently of the existing canvas pickup and redeposition audit. In atelier.csv, dip_ul leaves the palette, discard_ul goes to the rag and delivered_ul reaches the canvas. A loaded mark may use zero dip volume. The animated glass uses these dip events and reconstructed colors. Its visible grooves and knife trajectories are illustrative. It does not solve the 3D shape of each palette mixture.
+
+### 17. Local observation
+
+Before binning a loaded path, sample 21 stations on its center and on both sides. The live film and intended tone guide a small lateral correction of at most 6.8 percent of local width. Modeling strokes can lighten their delivery, scumble through the tooth or abstain on a resolved patch. The existing transactional softening pass still evaluates three contact settings with rollback. This is local control inside an authored composition. It does not generate a new drawing or infer anatomy. The icon is only read by the comparison command.
+
+### 18. Gesture and replay
+
+Roll, lean and pressure interpolate through three controls at landing, midstroke and release. Roll redistributes contact across the ferrule, changes effective width and alters the pressure of individual guide rods. The macro renderer uses the resulting tip traces, mixture colors and recorded corrections. Studio mode captures up to seven multi-stroke passages with crop sizes based on the lens. The solver models grouped bristles and uses approximate material constants.
+
+Use `make test-paint` for the unit suite. The session-specific check verifies every dip, retained volume and delivered amount against the material and decision ledgers. See the solver log for the separate nine-band and volume residuals.

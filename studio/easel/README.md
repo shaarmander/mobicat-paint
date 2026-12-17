@@ -8,6 +8,24 @@ The automatic path runs studio/features.py before capture and again after the ma
 
 To repeat the edit after camera changes, enter the matching studio work directory, set `export PYTHONPATH="$PWD/.."` and run `python direct.py && bash ../studio/easel/studio.sh`. A new choice of capture windows requires a full rebuild.
 
+## Palette replay
+
+The first render uses Blender when available to bake the two empty shelf crops. Keep these files locally for future renders. Without Blender or cached crops the studio retains the original static tubes and skips the moving tools. The paint simulation is identical in both cases. Each brush charge uses the recorded fresh paint volume in balance.csv. The palette estimates which of seven tube colors contribute to each mixture. It reuses existing mixtures, draws down piles, folds paint with the knife and leaves paint on the blade. Tool poses change between exposures. Brush pickup and return on the canvas stay under the control of the oil solver. Changes to the glass do not feed back into the painting.
+
+With the optional [atelier mode](../../PAINTING.md), physical mixtures supply the solver. The glass replays actual brush dips, including zero-volume events when paint is carried over. The top and bottom comparison is available through compare_reel.py.
+
+To use this with a previously prepared studio session, save a copy of Studio.mp4 before running these commands from the work directory. The first step refreshes both room views and palette.txt. The second renders the film again.
+
+```bash
+export PYTHONPATH="$PWD/.."
+python -c 'from studio.easel.schedule import pack; pack()'
+bash ../studio/easel/studio.sh
+```
+
+For a separate close view run `bash ../studio/easel/bench_study.sh` in the same work directory. Blender builds the view once. The silent Palette.mp4 shows the starting palette, each new knife mix and the finished glass. Remove bench-view.png and bench-view.json before changing the inspection camera or room.
+
+The two shelf crops replace static tools in the original room images. After rebuilding the room or changing its cameras, regenerate the crops from the repository root with `SAMPLES=40 blender -b --python-exit-code 1 -P studio/easel/bench_plate.py`. Keep the entire tray and tool area inside the crop bounds in bench_plate.py and schedule.py.
+
 ## Earlier portrait workflow
 
 For another edit of an already simulated session, open the matching work directory and run `bash ../studio/easel/roll.sh clean` or `bash ../studio/easel/roll.sh easel`. Both use the current marks, trace and oil.bin material stream. The easel version also needs the matching cuts, macro list and micro.mp4 from an easel or robot build.
@@ -37,8 +55,6 @@ All three cameras share this geometry. The clock advances 126 minutes over the p
 For the quick film exports, Cycles caches the fixed parts of the same interior from two cameras. The exporter updates the oil, mixing surface and hands of the clock in the matching surface coordinates. It adds bloom around the neon. The separate close-up shots use the existing brush camera. For a different view or a fully path-traced frame, render directly from the packed Blender scene.
 
 The surface solver exports unlit nine-band pigment converted to three reflectance channels, local slope, variance, occlusion and a thickness-based gloss proxy. See relief.inc. These are recorded after each stroke. The sharpest ridges are filtered over a 3 × 3 footprint of simulation cells. lighting.inc and oil.glsl evaluate a GGX specular response with Smith masking and Schlick Fresnel at each held exposure. A warm key, a cool fill and a pink rim approximate the studio lights in the canvas frame. Key motion and reflections are time dependent. The brush cutaways keep their own close-up lighting and reconstructed bristle motion.
-
-The palette takes the current pigment pair, volume of fresh paint and pressure for each loaded stroke. The pools accumulate on the glass, with separate thickness and color. The knife is repositioned between groups of strokes. This is a visualization. It does not supply the brush load to the solver.
 
 The default build creates Amberlight-Light.html in the work directory. Open it locally in a WebGL 2 browser. Drag over the painting or choose Sweep light to relight the finished oil surface in real time. Close-up shows the center of the painting. The backdrop and palette remain fixed in this inspector. It embeds the maps from the last frame and shares oil.glsl with the CPU renderer.
 

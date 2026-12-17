@@ -39,7 +39,7 @@ def main():
                 parser.error(f'Stroke {i} misses the canvas')
         # Custom drawings start with the generic camera, never the cat's eye.
         Path('finish.json').write_text(json.dumps(source.get('finish', {})))
-        config['technique'] = source.get('technique','classic')
+        config['technique'] = 'modeled' if os.getenv('MOBICAT_ATELIER')=='1' else source.get('technique','classic')
         config['styles'] = source.get('styles')
         config['ground'] = source.get('ground','Ground')
         config['preserve_order'] = args.preserve_order
@@ -60,6 +60,12 @@ def main():
     report = {}
     try:
         marks = plan_oil(rows,args.budget,style=style,report=report,**config)
+        if os.getenv("MOBICAT_ATELIER")=="1":
+            if not args.input or style!="wet":
+                parser.error("--atelier requires a custom wet painting")
+            from atelier import arrange
+            report["atelier"]=18
+            arrange(marks)
         report['actions'] = Counter(m['action'] for m in marks)
         report['planned'] = len(marks)
         if config.get('technique')=='modeled' and style=='wet':

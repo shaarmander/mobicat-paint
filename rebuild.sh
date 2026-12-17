@@ -12,9 +12,10 @@ while (($#)); do
     --style) style=$2; shift 2 ;;
     --input) custom=1; input=$(realpath "$2"); name=$(basename "$input" .json); args+=(--input "$input"); shift 2 ;;
     --budget) args+=("$1" "$2"); shift 2 ;;
+    --atelier) export MOBICAT_ATELIER=1 MOBICAT_CROSSFLOW=1; shift ;;
     --strict|--preserve-order) args+=("$1"); shift ;;
     plan|still|clean|studio|easel|portrait|robot) mode=$1; shift ;;
-    *) echo "Usage: bash rebuild.sh [plan|still|clean|studio|easel|portrait|robot] [--input drawing.json] [--style wet|layered] [--budget N] [--strict] [--preserve-order]" >&2; exit 2 ;;
+    *) echo "Usage: bash rebuild.sh [plan|still|clean|studio|easel|portrait|robot] [--input drawing.json] [--style wet|layered] [--budget N] [--strict] [--preserve-order] [--atelier]" >&2; exit 2 ;;
   esac
 done
 case "$style" in wet|layered) ;; *) echo "Choose wet or layered" >&2; exit 2 ;; esac

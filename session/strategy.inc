@@ -114,6 +114,18 @@ bool paint(Mark& m){
     Assessment best{1e30,0,1};
     if(turn||action=="model"||action=="block"||action=="scumble")
         op.wipe=cleaning(m,op.brush,false);
+#ifdef MOBICAT_ATELIER
+    if(h.load>0&&turn){
+        if(m.g.skip&&!m.special){
+            decisions<<-1<<","<<seed<<","<<action<<","<<op.brush<<",0,0,0,0,0,"<<h.clock<<",0,-2,0,1"<<endl;
+            timeShift-=h.len*.25/requested+.183;
+            return false;
+        }
+        h.load*=m.g.gain;
+        op.wipe*=.75f;
+        if(m.g.gain<.85f)op.exchange=min(2.f,1.18f*op.exchange);
+    }
+#endif
     if(soft){
         if(h.load!=0)throw runtime_error("Softening must not add fresh paint");
         float wipe=cleaning(m,op.brush,true);

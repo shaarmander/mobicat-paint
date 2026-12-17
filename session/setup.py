@@ -31,4 +31,13 @@ s=s.replace('stats<<setprecision(12)<<i<<','stats<<setprecision(12)<<outputIndex
 if os.environ.get('MOBICAT_MODE')=='studio':
     # Cover the largest automatic view including lens drift and filter margins.
     s=s.replace('int w=1176,h=2376;', 'int w=1992,h=3984;')
+if Path('plan.json').exists() and __import__('json').loads(Path('plan.json').read_text()).get('atelier')==18:
+    s=s.replace('struct Mark{', '#include "gesture18.inc"\nstruct Mark{\n Gesture18 g;')
+    s=s.replace('partition(m);if(m.special)', 'wetfilm::observe(m,i);wetfilm::shape18(m);partition(m);if(m.special)')
+    s=s.replace('float force=h.pressure*','float force=m.g.press(t)*h.pressure*')
+    s=s.replace('float u=r.x/h.half;', 'float u=r.x/h.half;float tilt=m.g.bank(t);')
+    s=s.replace('float visc=wet*','contact*=clamp(1+u*tilt*.74f,.35f,1.6f);float visc=wet*')
+    s=s.replace('float offset=(r.y*1000', 'float offset=u*q.w*tilt*.16f+(r.y*1000')
+    s=s.replace('int w=1992,h=3984;', 'int w=m.g.pixels,h=w*2;')
+    s=s.replace('wetfilm::audit(volume);','wetfilm::auditPaintbox(); wetfilm::audit(volume);')
 open('surface.cpp','w').write(s)

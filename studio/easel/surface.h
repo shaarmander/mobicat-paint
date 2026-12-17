@@ -39,3 +39,4 @@ void yuv(const U* __restrict p,unsigned char* __restrict dst){
 }
 #include "lighting.inc"
 #include "palette.inc"
+#include "bench.inc"

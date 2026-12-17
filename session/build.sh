@@ -12,4 +12,5 @@ PY
 then
     flags+=(-DMOBICAT_MODELING)
 fi
+if grep -q '"atelier": 18' plan.json 2>/dev/null;then flags+=(-DMOBICAT_ATELIER);fi
 g++ -I../studio/reel15 -std=c++17 -O3 -fopenmp -ffast-math -march=native "${flags[@]}" surface.cpp -o surface

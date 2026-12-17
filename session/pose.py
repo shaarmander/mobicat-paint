@@ -26,7 +26,22 @@ def make(i,t,air=None,override=None):
  time=len(poses)
  yaw=.138*sin(time*.031)+.057*cos(time*.014)+.00044*pos[1]+.041*dr[1]+.061*(t-.5)
  if override is not None:yaw=override+.055*sin(time*.031)+.045*(t-.5)
+ bank=tilt=0.
+ if "gesture" in d:
+  g=d['gesture']
+  def interp(key):
+   j=int(t>.5)
+   a=2*t-j
+   return g[key][j]+(g[key][j+1]-g[key][j])*a*a*(3-2*a)
+  bank=math.radians(interp('roll'))
+  tilt=math.radians(interp('lean')-30)
+  pos[:2]+=np.array([dr[1],-dr[0]])*g['offset']*w
+  w*=1-.27*abs(sin(bank))
+  yaw+=.19*bank
  rot=np.array([[cos(yaw),-sin(yaw),0],[sin(yaw),cos(yaw),0],[0,0,1]])
+ if "gesture" in d:
+  rot=rot@np.array([[cos(tilt),0,sin(tilt)],[0,1,0],[-sin(tilt),0,cos(tilt)]])
+  rot=rot@np.array([[1,0,0],[0,cos(bank),-sin(bank)],[0,sin(bank),cos(bank)]])
  origin=np.array([*f[6:8],0])
  dst=pos+[0,0,lift]
  bones[:,:,3]=(bones[:,:,3]-origin)@rot.T+dst

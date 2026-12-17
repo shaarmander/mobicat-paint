@@ -3,6 +3,7 @@ from PIL import Image
 import numpy as np, json,math,sys
 dest=Path('surfaces')
 dest.mkdir(exist_ok=True)
+(dest/'tools.csv').write_bytes(Path('tools.csv').read_bytes())
 rig=np.loadtxt('rig.csv',delimiter=',')
 side=math.ceil(math.sqrt(len(rig)))
 for src,out,w,h in [('tiles.rgb','passage',400,400),('mix.rgb','mix',336,96)]:

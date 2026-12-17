@@ -12,10 +12,11 @@ struct Point {int i;float u,v;};
 struct Stage {
     vector<Pixel> base=vector<Pixel>(A*B),layer;
     vector<Point> face,tray;
+    Matrix glass;
     vector<U> screen=vector<U>(S);
     Stage(string folder){
         ifstream tex(folder+"/field.rgba",ios::binary),geo(folder+"/field.matrix");
-        Matrix canvas,glass;canvas.read(geo);glass.read(geo);
+        Matrix canvas;canvas.read(geo);glass.read(geo);
         float feet[8];for(float& f:feet)geo>>f;
         vector<unsigned char> rgba(A*B*4);
         tex.read((char*)rgba.data(),rgba.size());assert(tex&&geo);
@@ -41,7 +42,12 @@ struct Stage {
         layer=base;
     }
     void expose(const vector<OilTexel>& art,const Palette& palette,int frame){
+        // Clear the old prop silhouettes and their shadows on each exposure.
+        copy(base.begin()+A*1500,base.begin()+A*1900,layer.begin()+A*1500);
         for(auto p:tray)layer[p.i]={palette.sample(p.u,p.v,base[p.i].premul),1};
+        Bench(glass,{18,-302,145},A,B,1500,1900).draw(palette,[&](int i,Rgb ink,float through){
+            layer[i]={layer[i].premul*through+ink,1};
+        });
         float t=frame/24.f;
         Rgb lamp(-96+6*sinf(.43f*t),-86+4*cosf(.32f*t),119);
         float power=1.025f+.027f*sinf(t*.67f);

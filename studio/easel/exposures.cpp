@@ -32,15 +32,17 @@ struct View{
  struct Tray{int i;float u,v;};
  vector<Tray> tray;
  vector<Tray> dial;
- Rgb eye;
+ Rgb eye,position;
+ Matrix table;
 
  vector<Texel> map;
  void build(string name){
   ifstream in(name+".rgb",ios::binary),proj(name+".matrix");
   vector<unsigned char> bytes(3*S);in.read((char*)bytes.data(),3*S);assert(in);
   float m[8];for(float &v:m)proj>>v;assert(proj);
-  Matrix table,neon,clockFace;table.read(proj);neon.read(proj);clockFace.read(proj);
+  Matrix neon,clockFace;table.read(proj);neon.read(proj);clockFace.read(proj);
   float ex,ey,ez;proj>>ex>>ey>>ez;
+  position={ex,ey,ez};
   eye={ex,ey*.09585f-(ez-125)*.9954f,-ey*.9954f-(ez-125)*.09585f};
   vector<unsigned char> cat(470*470);
   ifstream mask("cat.raw",ios::binary);
@@ -124,6 +126,10 @@ struct View{
     screen[i]=(rgb(screen[i])*(1-.91f*ink)+metal*(.91f*ink)).pack();
   }
   for(auto p:tray)screen[p.i]=palette.sample(p.u,p.v,rgb(screen[p.i])).pack();
+  static const bool animate=!ifstream("static-shelf").good();
+  if(animate)Bench(table,position,W,H,1250,1790).draw(palette,[&](int i,Rgb ink,float through){
+    screen[i]=(rgb(screen[i])*through+ink).pack();
+  });
   if(dump){
     ofstream f("room.ppm",ios::binary);f<<"P6\n"<<W<<" "<<H<<"\n255\n";
     for(U q:screen){f.put(q>>16);f.put(q>>8);f.put(q);}
@@ -154,6 +160,7 @@ int main(int argc,char**argv){
  vector<OilTexel> art(N*N);vector<U> screen(S);seen=-1;
  vector<unsigned char> video(F);
  bool proof=argc>1&&string(argv[1])=="proof";
+ if(proof){ifstream runtime("duration.txt");if(runtime)runtime>>frames;}
  while(steps>>lens>>target>>count>>start){
   assert(target>=seen&&target<=n&&count>0);
   while(seen<target){
@@ -177,7 +184,7 @@ int main(int argc,char**argv){
      read++;
     }
    }
-  }else if(!proof||frame==0||seen==n||frame==211||frame==650||frame==106||frame==840||frame==1170){
+  }else if(!proof||frame==0||seen==0||seen==n||frame==211||frame==650||frame==106||frame==840||frame==1170||frame==145||frame==287||frame==570||frame==743||frame==1095){
    view[lens].render(art,screen,frame,palette,seen==n && lens==0 && frame+count==frames);
    if(proof){
     ofstream f("screen"+to_string(frame)+".ppm",ios::binary);
