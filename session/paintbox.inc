@@ -6,7 +6,7 @@ struct Paintbox {
     double stock[7]{};
     struct Ribbon {Mass lip[2];};
     vector<Ribbon> glass;
-    map<int,array<Mass,G>> charges;
+    map<int,vector<Mass>> charges;
     Mass squeezed,rag;
     ifstream input{"recipes.txt"};
     ofstream journal{"atelier.csv"};
@@ -94,6 +94,8 @@ void shape18(Mark &m){
 void loadBrush(Mark &m,Control op,const vector<Slice> &slice,int steps,double demand){
     auto &g=m.g;auto &h=m.h;
     auto &charge=box.charges[op.brush];
+    int lanes=int(slice.size())/steps;
+    charge.resize(lanes);
     box.dip=box.discard=0;box.well=-1;
     Mass old;
     for(auto &lane:charge)old.merge(lane);
@@ -104,18 +106,18 @@ void loadBrush(Mark &m,Control op,const vector<Slice> &slice,int steps,double de
     // A light wipe removes excess only when a new mixture is needed.
     bool broad=h.tool==FLAT && h.width>120;
     bool reuse=delta<20 && old.v>(broad?1.12:.82)*demand && op.wipe<.9;
-    double weights[G]={},required[G]={};
-    for(int l=0;l<G;l++){
+    vector<double> weights(lanes),required(lanes);
+    for(int l=0;l<lanes;l++){
         for(int k=0;k<steps;k++)weights[l]+=slice[l*steps+k].demand;
         required[l]=weights[l];
-        weights[l]*=.86+.23*noise(l,seed+17)+.16*g.bank(0)*(2.*l/G-1);
+        weights[l]*=.86+.23*noise(l,seed+17)+.16*g.bank(0)*(2.*l/lanes-1);
 
     }
     if(!reuse&&demand>0){
         double wipe=delta>48?.994:delta>25?.92:delta>16?.61:.08*op.wipe;
         if(op.wipe==1)wipe=1;
-        double need=0,a[G]={};
-        for(int l=0;l<G;l++){
+        double need=0;vector<double> a(lanes);
+        for(int l=0;l<lanes;l++){
             float pigment[B];
             double waste=charge[l].v*wipe;
             charge[l].draw(waste,pigment);box.rag.put(waste,pigment);box.discard+=waste;
@@ -141,8 +143,8 @@ void loadBrush(Mark &m,Control op,const vector<Slice> &slice,int steps,double de
                     box.squeezed.put(q,box.pigment[k]);
                 }
             }
-            for(int l=0;l<G;l++){
-                float f=sat((l+.5f)/G+.15f*g.bank(0)+.06f*(noise(l,seed)-.5f));
+            for(int l=0;l<lanes;l++){
+                float f=sat((l+.5f)/lanes+.15f*g.bank(0)+.06f*(noise(l,seed)-.5f));
                 for(int side=0;side<2;side++){
                     float pigment[B];double q=a[l]*(side?f:1-f);
                     box.glass[box.well].lip[side].draw(q,pigment);
@@ -154,12 +156,12 @@ void loadBrush(Mark &m,Control op,const vector<Slice> &slice,int steps,double de
     // Compression at the ferrule feeds drier lanes from neighboring
     // saturated bundles. Preserve the actual K/S of every transfer.
     double total=0,requested=0;
-    for(int l=0;l<G;l++){total+=charge[l].v;requested+=required[l];}
+    for(int l=0;l<lanes;l++){total+=charge[l].v;requested+=required[l];}
     double cover=min(broad?1.04:.985,total/max(requested,1.e-10));
-    for(int l=0;l<G;l++){
+    for(int l=0;l<lanes;l++){
         double need=required[l]*cover-charge[l].v;
-        for(int r=1;need>0 && r<G;r++)for(int j:{l-r,l+r}){
-            if(j<0||j>=G)continue;
+        for(int r=1;need>0 && r<lanes;r++)for(int j:{l-r,l+r}){
+            if(j<0||j>=lanes)continue;
             double q=min(need,charge[j].v-required[j]*cover);
             if(q<=0)continue;
             float pigment[B];
@@ -168,7 +170,7 @@ void loadBrush(Mark &m,Control op,const vector<Slice> &slice,int steps,double de
         }
     }
     Mass colors[2];
-    for(int l=0;l<G;l++)colors[l>=G/2].merge(charge[l]);
+    for(int l=0;l<lanes;l++)colors[l>=lanes/2].merge(charge[l]);
     box.left=pack(rgb(tone(colors[0])));box.right=pack(rgb(tone(colors[1])));
 }
 void record18(Mark &m,Control op,double fed){

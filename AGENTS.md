@@ -2,6 +2,8 @@
 
 ## New paintings
 
+Every easel painting uses [physical oil](PHYSICAL.md). Wet, layered and atelier studies share the same solver. Use the sketchbook to record intentions and review selected regions. Run `make test-physical` after solver changes. Use the original source revision to reproduce an earlier recording.
+
 Use the root `rebuild.sh` and [oil workflow](PAINTING.md) for new paintings and reels. Read [the planner](PLANNER.md) and [brush controls](session/BLENDING.md) before changing transfer physics. The repository carries the defaults across machines and chats. No prior chat, private files or downloaded project ZIP are required.
 
 - Start from an authored sketch in the format of `examples/tide.json`. Use a distinct input filename for each subject. A reference can guide anatomy and color. The finished canvas must be built from simulated strokes.

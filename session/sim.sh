@@ -5,6 +5,7 @@ cat heroes
 ./surface 2>log
 cat log
 python resolve.py
+python -c 'from studio.sketchbook import journal; journal(".")'
 if [[ "${MOBICAT_MODE:-}" != studio ]]; then python select_shots.py; fi
 python - <<'PY'
 from PIL import Image

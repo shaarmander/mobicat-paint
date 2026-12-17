@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--input',type=Path)
     parser.add_argument('--budget',type=int)
     parser.add_argument('--strict',action='store_true',help='Stop on a layering warning')
-    parser.add_argument('--preserve-order',action='store_true')
+    parser.add_argument('--preserve-order',action='store_true',help=argparse.SUPPRESS)
     args = parser.parse_args()
     style = os.environ.get('MOBICAT_STYLE',DEFAULT_STYLE)
     if style not in STYLES:
@@ -27,7 +27,10 @@ def main():
     config = {}
     if args.input:
         source = json.loads(args.input.read_text())
-        rows = source['marks']
+        from studio.physical import configure
+        rows = configure(source)
+        if os.getenv('MOBICAT_ATELIER')=='1' and any(m.get('pour_ul') for m in rows):
+            parser.error('Use direct paint for pours. Atelier only meters brush loads.')
         for i,m in enumerate(rows):
             if not {'path','tool','paint','pressure','load'} <= m.keys():
                 parser.error(f'Stroke {i} needs path, tool, paint, pressure and load')
@@ -42,7 +45,7 @@ def main():
         config['technique'] = 'modeled' if os.getenv('MOBICAT_ATELIER')=='1' else source.get('technique','classic')
         config['styles'] = source.get('styles')
         config['ground'] = source.get('ground','Ground')
-        config['preserve_order'] = args.preserve_order
+        config['preserve_order'] = True
     else:
         if style=='layered':
             from layered import groups
@@ -57,7 +60,7 @@ def main():
     # drawings derive their ceiling from the sketch unless the artist sets one.
     if not args.input and args.budget is None:
         args.budget = 525 if style == 'wet' else 1250
-    report = {}
+    report = {"physics": True, "solver": "per-hair-oil-v1"}
     try:
         marks = plan_oil(rows,args.budget,style=style,report=report,**config)
         if os.getenv("MOBICAT_ATELIER")=="1":

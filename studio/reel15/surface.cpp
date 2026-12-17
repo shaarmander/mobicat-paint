@@ -21,6 +21,12 @@ struct Header{
 };
 struct Contact {byte8 time,p;};
 struct Mark{
+#ifdef MOBICAT_EASEL
+ // Dominant rod and tangential deflection at each swept pressure sample.
+ vector<int> owner;
+ vector<float> drag;
+ vector<Fibre> tips;
+#endif
  Header h;vector<Knot> path;vector<Root> roots;
  int l=N,t=N,r=0,b=0,cols,rows,w,ns,nx;
  vector<vector<int>> bins;
@@ -100,6 +106,11 @@ void rack(Mark& m){
  auto h=m.h; auto& roots=m.roots;
  m.ns=max(8,int(ceil(h.len/1.55f)));m.nx=max(40,int(h.width*10+8));
  m.profile.resize((m.ns+1)*(m.nx+1));
+#ifdef MOBICAT_EASEL
+ m.owner.assign(m.profile.size(),-1);
+ m.drag.assign(m.profile.size(),0);
+ vector<float> peak(m.nx+1);
+#endif
  Cmd c={};c.half=h.half;c.longest=h.longest;c.gauge=h.gauge;c.pitch=.1f;
  vector<Fibre> a(h.m),b(h.m);
  for(int i=0;i<h.m;i++)a[i].tank.h=h.load*12000.f/h.m*(1+.6f*noise(i,229));
@@ -128,6 +139,9 @@ void rack(Mark& m){
   float t=float(j)/m.ns;Knot q=sample(m,t);
   Step s={};s.width=q.w*50;s.dt=dt;
   float* row=&m.profile[j*(m.nx+1)];
+#ifdef MOBICAT_EASEL
+  fill(peak.begin(),peak.end(),0.f);
+#endif
   float force=h.pressure*(.34f+.66f*sat(q.w/(h.width*5)));
   for(int i=0;i<h.m;i++){
     const Root& r=roots[i];
@@ -158,8 +172,36 @@ void rack(Mark& m){
     for(int x=max(0,int(center-radius));x<=min(m.nx,int(center+radius));x++){
       float weight=max(0.f,1-sq((x-center)/radius));
       row[x]+=strength*weight/radius;
+#ifdef MOBICAT_EASEL
+      float share=strength*weight/radius;
+      if(share>peak[x]){
+        peak[x]=share;
+        int k=j*(m.nx+1)+x;
+        m.owner[k]=i;
+        m.drag[k]=sat(fabsf(f.lag)/(r.len*1000.f+.001f)*8.f);
+      }
+#endif
     }
   }
+#ifdef MOBICAT_EASEL
+  // When an authored flat is stretched well beyond the ferrule width,
+  // oil can span the gaps between bundles. Assign these weak pressure
+  // samples to the nearer wetted tip. Do not fill fan or dry-brush gaps.
+  if(h.tool==FLAT && h.width*.25f>2*h.half && h.load>12){
+    int start=j*(m.nx+1),left=-1;
+    for(int x=0;x<=m.nx;x++){
+      if(m.owner[start+x]<0)continue;
+      if(left>=0){
+        for(int k=left+1;k<x;k++){
+          int near=k-left<x-k?left:x;
+          m.owner[start+k]=m.owner[start+near];
+          m.drag[start+k]=m.drag[start+near];
+        }
+      }
+      left=x;
+    }
+  }
+#endif
   if(trace && m.special && (j%max(1,m.ns/90)==0||j==m.ns)){
     trace.write((char*)&t,4);
     for(auto &f:b){float z[]={f.x,f.y,f.z,f.lag,f.splay,f.twist,f.stress};trace.write((char*)z,sizeof z);}
@@ -168,6 +210,9 @@ void rack(Mark& m){
   for(int i=0;i<=m.nx;i++)row[i]=min(3.2f,row[i]/max(1.e-6f,mean));
   a.swap(b);
  }
+#ifdef MOBICAT_EASEL
+ m.tips=std::move(a);
+#endif
 }
 // Locate the swept path and project the pressure profile to a native cell.
 inline float contact(Mark& m,const vector<int>& bin,float x,float y,float& lateral,float& phase,float& stretch){

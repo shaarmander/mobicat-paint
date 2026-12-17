@@ -2,6 +2,8 @@
 
 ## Start a painting
 
+[Physical oil and artist sketchbook](PHYSICAL.md) · Every easel painting uses the same per-hair oil solver. Both wet and layered studies get wet pickup, nine-band mixing and local 3D brush release. Run `make test-physical` for a metered pour and a replay check across thread counts. Use the sketchbook to revise strokes and inspect the simulated canvas beside a reference.
+
 [Wet-on-wet oil workflow](PAINTING.md) · The default for new easel paintings. Use an adaptive stroke budget, blend colors on the canvas and finish with selective detail. Choose `--style layered` for the earlier style. [Project guide for future sessions](AGENTS.md)
 
 ```sh
@@ -10,7 +12,7 @@ bash rebuild.sh plan --input examples/tide.json
 bash rebuild.sh --input examples/tide.json
 ```
 
-Run `bash rebuild.sh` without arguments to reproduce the Amberlight portrait and both vertical edits. See [planner details](PLANNER.md) and [material controls](session/BLENDING.md).
+Run `bash rebuild.sh` without arguments to paint the Amberlight portrait and both vertical edits. See [planner details](PLANNER.md) and [material controls](session/BLENDING.md).
 
 ## Studio and historical examples
 
@@ -38,7 +40,7 @@ Run `bash rebuild.sh` without arguments to reproduce the Amberlight portrait and
 
 [3E.1 · Local 3D oil](FREE-SURFACE.md) · Reproduce the brush-lift comparison, inspect individual fluid particles and check the volume of the reconstructed mesh.
 
-[3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This branch adds an opt-in CPU solver and 3D replay.
+[3C–3E · Advanced oil study](OIL.md) · Run the grid and time-step benchmark, compare matched brush loads and watch liquid bridges form during lift. This historical CPU benchmark has its own 3D replay.
 
 [3B · Brush, oil and stretched linen](CANVAS.md) · Follow a single 3D stroke across five surfaces, inspect its forces, or compare three support tensions.
 
@@ -132,13 +134,17 @@ See Motion.paint for the crossing in the video. The last stroke is a series of h
 
 Each trace frame starts with stroke number, step, total intervals, fiber count, contact count and XYZ handle coordinates. Each following row contains the nine XYZ node positions of one fiber, in raster units. The record option instead writes a binary stream used by camera.cpp. The camera displays every other solver step of explicit handle strokes at 24 fps, with the pigment at each tip, the evolving canvas and the number of fibers with a positive contact correction. The metal ferrule, dry hair color, cast shadows and camera tracking are display geometry. The strokes and fiber positions are computed by the solver.
 
-## Mechanical model
+## Original four-medium renderer
+
+The following sections describe the standalone `mobicat-paint` executable. The current easel uses [nine-band wet transfer](session/BLENDING.md) with [physical oil](PHYSICAL.md).
+
+### Mechanical model
 
 The root and first link of each fiber are clamped. Each numerical step predicts the other seven nodes, then uses four XPBD sweeps for length and second-difference bending. Compliance includes the fixed step factor. Canvas height includes tooth and accumulated film. Contact uses local vertical projection, a stick threshold and bounded sliding friction. A final fixed-length projection checks tapered segments at every triangle boundary on the textured paint surface. The 3D film camera reads the same heights. See [surface contact](SPATIAL.md#surface-contact-3a) for assumptions and tests. Contact load is a proxy from vertical corrections. No mark is deposited by an airborne brush.
 
 A 3D spatial hash is rebuilt every fourth step. Tips can attract a nearby wet neighbor, retain it over a short separation and repel it at very short range. This is sparse nearest-neighbor coupling, not full strand self-collision. Each node holds a finite local paint inventory. Capillary feed replenishes the distal nodes from their neighbors. Contact substeps can lift, mix and redistribute mobile pigment.
 
-## Material model
+### Material model
 
 | Formulation | Behavior |
 |---|---|

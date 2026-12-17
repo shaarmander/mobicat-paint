@@ -124,7 +124,7 @@ def direct_oil(marks, budget, styles, ground, body):
     out=[]
     for m in plan:
         role=m['part']
-        if m['load']<=0 or m['action']=='manual':
+        if m['load']<=0 or m['action'] in ('manual','pour'):
             out.append(m)
             continue
         if role==ground:

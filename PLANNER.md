@@ -1,6 +1,6 @@
 # Planning wet passages
 
-See [the default workflow](PAINTING.md) for adaptive budgets, presets and new subjects. The comparison below uses the two reproducible Amberlight editions.
+See [the default workflow](PAINTING.md) for adaptive budgets, presets and new subjects. The comparison below records the two historical Amberlight editions before the per-hair upgrade. See the workflow for the pinned checkout that reproduces those editions.
 
 ## Same sitter, two approaches
 

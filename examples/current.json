@@ -1,0 +1,9 @@
+{
+  "physics": {"viscosity_pa_s": 3.5, "yield_pa": 0.6, "tilt_deg": 65, "downhill_deg": 90, "surface_tension_n_m": 0.002},
+  "marks": [
+    {"part":"pool","intent":"Let a band of cool blue settle downslope","action":"pour","paint":"194d75","pour_ul":45,"path":[[434,470,19],[483,455,20],[530,470,22]],"flow_s":0.35},
+    {"part":"light","intent":"Break the wet blue with a warm reflection","tool":"round","brush":"sun","load":145,"pressure":1.24,"speed":64,"paint":"ec9148","path":[[439,452,11],[465,468,22],[503,463,15]]},
+    {"part":"light","intent":"Drag the mixed color into the lower edge","tool":"round","brush":"sun","load":0,"wipe":0,"pressure":1.07,"paint":"ec9148","path":[[476,464,15],[487,475,18],[533,482,14]]},
+    {"part":"light","intent":"Catch the upper rim with a single sharp edge","tool":"liner","load":135,"pressure":1.05,"paint":"ffe2ac","path":[[458,462,1],[472,459,5],[501,462,2]]}
+  ]
+}

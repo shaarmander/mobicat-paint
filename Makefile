@@ -181,4 +181,10 @@ studio/liblens13.so: studio/lens13.cpp studio/engine.h studio/coupled.h studio/r
 
 .PHONY: test-paint
 test-paint: studio14
-	OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=3 python -m unittest studio.test_painting studio.test_modeling studio.test_palette studio.test_atelier studio.field.test_field studio.test_features studio.test_workflow studio.test_routing studio.reel15.room.test_room studio.test_studio14 studio.test_coupled
+	OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=3 python -m unittest studio.test_sketchbook studio.test_painting studio.test_modeling studio.test_palette studio.test_atelier studio.field.test_field studio.test_features studio.test_workflow studio.test_routing studio.reel15.room.test_room studio.test_studio14 studio.test_coupled
+
+.PHONY: test-physical
+test-physical: studio14
+	bash rebuild.sh still --input examples/current.json --strict
+	PYTHONPATH=. python -m studio.sketchbook review work-current-wet --box 410 410 560 510
+	PYTHONPATH=. python session/test_physical.py work-current-wet/surface

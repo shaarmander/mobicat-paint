@@ -95,6 +95,7 @@ bool paint(Mark& m){
         throw runtime_error("Missing material or gesture controls");
     if(decisions.tellp()==0)decisions<<"index,origin,action,brush,load,pressure,speed,wipe,exchange,clock,trials,selected,change,edge_ratio\n";
     h.clock+=timeShift;
+    readPhysics();
     float requested=h.speed;
 #ifdef MOBICAT_MODELING
     touchdown=action=="shape";
@@ -157,7 +158,12 @@ bool paint(Mark& m){
         set(m,op,choices[chosen]);
     }
     timeShift+=h.len*.25*(1./h.speed-1./requested);
-    rack(m);apply(m,op);squeeze(m);
+    diag={}; // Discard any metrics from softening trials.
+    if(recipe.pour>0)pour(m);
+    else {rack(m);apply(m,op);squeeze(m);}
+    settle(m);
+    reportPhysics(m,op.brush);
+    timeShift+=recipe.seconds;
     decisions<<h.idx<<","<<seed<<","<<action<<","<<op.brush<<","<<h.load<<","<<h.pressure<<","<<h.speed<<","<<op.wipe<<","<<op.exchange<<","<<h.clock<<","<<count<<","<<chosen<<","<<best.shift<<","<<best.edge<<endl;
     return true;
 }

@@ -40,4 +40,11 @@ if Path('plan.json').exists() and __import__('json').loads(Path('plan.json').rea
     s=s.replace('float offset=(r.y*1000', 'float offset=u*q.w*tilt*.16f+(r.y*1000')
     s=s.replace('int w=1992,h=3984;', 'int w=m.g.pixels,h=w*2;')
     s=s.replace('wetfilm::audit(volume);','wetfilm::auditPaintbox(); wetfilm::audit(volume);')
+# Allocate a transport halo before binning. The renderer must also
+# refresh deposits that flow outside of the swept contact bins.
+s=s.replace(' m.l=clamp(m.l/T*T', ' if(flowWindow){m.l-=96;m.t-=96;m.r+=96;m.b+=96;}\n m.l=clamp(m.l/T*T')
+s=s.replace('void partition(Mark& m){','bool flowWindow=false;\nvoid partition(Mark& m){')
+s=s.replace('partition(m);if(m.special)', 'flowWindow=wetfilm::hasFlow(i);partition(m);if(m.special)')
+s=s.replace('if(!m.bins[y*R/T*m.cols+x*R/T].empty())','if(flowWindow||!m.bins[y*R/T*m.cols+x*R/T].empty())')
+s='#define MOBICAT_EASEL 1\n'+s
 open('surface.cpp','w').write(s)

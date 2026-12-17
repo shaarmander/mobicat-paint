@@ -26,7 +26,7 @@ struct Mass {
     }
 };
 struct Strip {Mass held; double stamp=0;};
-struct Brush {Strip strip[G];};
+struct Brush {vector<Strip> strip=vector<Strip>(G);};
 #ifdef MOBICAT_MODELING
 #include "crossflow.inc"
 #endif
@@ -66,8 +66,7 @@ double inventory(){
 }
 int seed;
 bool comb=false;
-// Only opt-in strokes use the direct paint model. Keep fine accents and
-// legacy wet-transfer tests on their original material controls.
+// Gesture tags tune mobility and pickup within the same transport pass.
 #ifdef MOBICAT_MODELING
 bool turn=false,stain=false,touchdown=false;
 #else
@@ -77,10 +76,16 @@ bool turn=false,stain=false;
 #ifdef MOBICAT_ATELIER
 #include "paintbox.inc"
 #endif
+#include "physical.inc"
 vector<U> colors;
 void apply(Mark& m,Control op,bool trial=false){
     auto &h=m.h;
     auto &brush=rackState[op.brush];
+    int lanes=G;
+    if(h.m>0)lanes=h.m;
+    brush.strip.resize(lanes);
+    if(double(lanes)*ceil(h.len)>8000000)
+        throw runtime_error("Split this long physical stroke into shorter pulls");
     double discarded=0;
     for(auto &lane:brush.strip){
         float k[B];double q=lane.held.v*op.wipe;
@@ -123,8 +128,13 @@ void apply(Mark& m,Control op,bool trial=false){
             p*=m.g.press(t);
 #endif
             float pressure=p*force;
-            m.hits[y*m.w+x]={bytecase(255*t),bytecase(125*pressure)};
+
             int lane=clamp(int((lat+1)*.5f*G),0,G-1);
+            if(h.m){
+                lane=m.owner[rodSample(m,lat,t)];
+                if(lane<0)continue;
+            }
+            m.hits[y*m.w+x]={bytecase(255*t),bytecase(125*pressure)};
             int slot=lane*steps+min(int(t*steps),steps-1);
             float charge=h.load*(1.22f-.29f*t)*p*(.67f+.33f*width)*min(1.35f,force*1.37f);
             if(h.tool==KNIFE)charge*=.77f+2.35f*sq(sat((lat-.70f)*3.33f));
@@ -163,7 +173,7 @@ void apply(Mark& m,Control op,bool trial=false){
         }
     }
     // Stable counting sort. No dependence on worker schedule or tile boundaries.
-    vector<Slice> slice(G*steps);
+    vector<Slice> slice(lanes*steps);
     for(auto &tile:tiles)for(auto &r:tile){
         auto &v=slice[r.slot];v.end++;v.demand+=r.incoming;v.weight+=r.weight;
     }
@@ -174,17 +184,17 @@ void apply(Mark& m,Control op,bool trial=false){
     tiles.clear();
     // Explicit finite fresh load if requested. Otherwise meter the gesture's dose.
     double available=op.limit<0?demand:min(demand,double(op.limit)/dV);
-    Budget totals[G]{};
+    vector<Budget> totals(lanes);
     bool record=m.special&&!trial&&h.load==0;
-    if(record)colors.assign(G*steps,0);
+    if(record)colors.assign(lanes*steps,0);
 #ifdef MOBICAT_MODELING
     // Synchronize neighboring strips every four slices, outside the pixel loop.
     #ifdef MOBICAT_ATELIER
     if(h.load>0)loadBrush(m,op,slice,steps,available);
     auto &charge=box.charges[op.brush];
 #endif
-    double budget[G]{};
-    for(int l=0;l<G;l++){
+    vector<double> budget(lanes);
+    for(int l=0;l<lanes;l++){
         double left=demand>0?available/demand:0;
         for(int i=0;i<steps;i++)budget[l]+=slice[l*steps+i].demand*left;
     }
@@ -203,17 +213,17 @@ void apply(Mark& m,Control op,bool trial=false){
             }
         }
         #pragma omp for schedule(static)
-        for(int l=0;l<G;l++){
+        for(int l=0;l<lanes;l++){
           auto &tank=brush.strip[l];auto &b=totals[l];
           float fresh[B];
-          for(int j=0;j<B;j++)fresh[j]=lerp(h.k[j],h.k2[j],(l+.5f)/G);
+          for(int j=0;j<B;j++)fresh[j]=lerp(h.k[j],h.k2[j],(l+.5f)/lanes);
           for(int i=start;i<min(start+batch,steps);i++){
 #else
     #pragma omp parallel for schedule(static) if(count>12000)
-    for(int l=0;l<G;l++){
+    for(int l=0;l<lanes;l++){
         auto &tank=brush.strip[l];auto &b=totals[l];
         float fresh[B];
-        for(int j=0;j<B;j++)fresh[j]=lerp(h.k[j],h.k2[j],(l+.5f)/G);
+        for(int j=0;j<B;j++)fresh[j]=lerp(h.k[j],h.k2[j],(l+.5f)/lanes);
         double left=demand>0?available/demand:0;
         double budget=0;
         for(int i=0;i<steps;i++)budget+=slice[l*steps+i].demand*left;
@@ -234,7 +244,7 @@ void apply(Mark& m,Control op,bool trial=false){
             if(record&&q>0){
                 Point tint{};
                 for(int j=0;j<B;j++)tint.band[j]=bytecase(255*sqrtf(reflect(picked[j],100,0,.12012f)));
-                colors[i*G+l]=pack(rgb(tint));
+                colors[i*lanes+l]=pack(rgb(tint));
             }
 #ifdef MOBICAT_MODELING
             double take=min(budget[l],v.demand);
@@ -302,6 +312,8 @@ void apply(Mark& m,Control op,bool trial=false){
         }
     }
 #endif
+    if(h.m && !stain && op.exchange>0)
+        liftPatch(m,brush,totals);
     double fed=0,returned=0,lifted=0,held=0;
     for(auto &b:totals){
         supplied.merge(b.fresh);buried.merge(b.locked);
@@ -315,7 +327,13 @@ void apply(Mark& m,Control op,bool trial=false){
 #endif
     if(record){
         ofstream tips("transfer"+to_string(h.idx)+".bin",ios::binary);
-        tips.write((char*)colors.data(),colors.size()*sizeof(U));
+        // The macro renderer still expects 64 columns per time sample.
+        if(lanes==G)tips.write((char*)colors.data(),colors.size()*sizeof(U));
+        else for(int i=0;i<steps;++i){
+            U row[G]{};
+            for(int l=0;l<G;++l)row[l]=colors[i*lanes+(2*l+1)*lanes/(2*G)];
+            tips.write((char*)row,sizeof row);
+        }
     }
     ledger<<h.idx<<","<<fed*dV<<","<<lifted*dV<<","<<returned*dV<<","<<discarded*dV<<","<<held*dV<<","<<inventory()*dV<<endl;
 }
@@ -387,7 +405,7 @@ void squeeze(Mark& m){
       float z=canvas[off+k/8*N+k%8].h;
       hi=max(hi,z);lo=min(lo,z);peak=max(peak,int(m.hits[base+k/8*m.w+k%8].p));
    }
-   if(hi-lo<72 || peak<94 || hi<155)continue;
+   if(peak<6 || hi<42)continue;
    Cell cell[64]={};
    for(int k=0;k<64;k++){
     Point &a=canvas[off+k/8*N+k%8];Cell &d=cell[k];
@@ -399,6 +417,14 @@ void squeeze(Mark& m){
     // Cross-cell slip has already been integrated in the global face pass.
     // Solve local pressure equalisation in the translating brush frame.
     d.dx=d.dy=0;
+    if(h.m && p.p){
+        float t=p.time/255.f;
+        auto q=sample(m,t);
+        float lat=((off%N+k%8+.5f-q.x)*(-q.uy)+(off/N+k/8+.5f-q.y)*q.ux)/max(.1f,q.w);
+        float traction=m.drag[rodSample(m,lat,t)]*d.pressure;
+        d.dx=q.ux*traction;
+        d.dy=q.uy*traction;
+    }
    }
    if(!volume_pass(0,c,cell,0))continue;
    active++;

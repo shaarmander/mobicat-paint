@@ -41,6 +41,12 @@ def number(value, low, high):
     if not math.isfinite(x) or not low<=x<=high:raise ValueError(value)
     return x
 
+from studio.physical import parameters
+with open('physics.txt','w') as settings,open('flow.txt','w') as flow:
+    for i,m in enumerate(G):
+        row=parameters(m)
+        print(*row,file=settings)
+        print(i,int(row[0]>0 or row[7]>0),file=flow)
 ids={}
 tools=set()
 clock=0.

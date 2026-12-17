@@ -1,6 +1,6 @@
 set -eu
 python setup.py
-# Keep the classic solver's floating-point path stable under -ffast-math.
+# Compile extra gesture controls only when the planner requests them.
 # Even a small difference can change a thresholded transfer decision.
 flags=()
 if [[ "${MOBICAT_CROSSFLOW:-0}" == 1 ]] || python - <<'PY'

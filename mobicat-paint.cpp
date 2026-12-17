@@ -13,15 +13,7 @@
 #include <map>
 using namespace std;
 
-struct V {
-    float x=0,y=0,z=0;
-    V operator+(V b)const{return {x+b.x,y+b.y,z+b.z};}
-    V operator-(V b)const{return {x-b.x,y-b.y,z-b.z};}
-    V operator*(float t)const{return {x*t,y*t,z*t};}
-    V operator/(float t)const{return *this*(1/t);}
-    float norm()const{return sqrtf(x*x+y*y+z*z);}
-    float length()const{return sqrtf(x*x+y*y);}
-};
+#include "oil-vector.h"
 float sat(float x){return clamp(x,0.f,1.f);}
 V mix(V a,V b,float t){return a+(b-a)*t;}
 // Three-channel K/S proxy. Each channel stands for a broad reflectance band.

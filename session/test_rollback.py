@@ -19,7 +19,7 @@ def run(insert):
             d=list(csv.DictReader(f))
             if insert:assert d[1]['index']=='-1' and d[1]['trials']=='3'
         import hashlib
-        return [hashlib.sha256((p/x).read_bytes()).digest() for x in ['balance.csv','paint.bin','oil.bin','marks.jsonl']]
+        return [hashlib.sha256((p/x).read_bytes()).digest() for x in ['balance.csv','physics.csv','paint.bin','oil.bin','marks.jsonl']]
 if __name__=='__main__':
     assert run(False)==run(True)
     print('Rollback, material inventory and committed replay passed')

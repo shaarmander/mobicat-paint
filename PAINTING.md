@@ -26,30 +26,37 @@ Give each feature a descriptive part name and arrange two to four connected mark
 
 ## Presets and planning
 
-Both the shell workflow and `studio.painting.plan_oil` default to wet. The planner groups broad pulls before smaller marks within each uninterrupted passage. It removes exact repeated free pulls. Changes of passage, explicit controls, time cues and close-ups preserve order across those boundaries. Use `--preserve-order` to retain all authored marks in their original order. Only the wet preset applies this grouping. Use `--style layered` to choose the previous paint application and original ordering.
+All easel presets use the same [per-hair oil solver](PHYSICAL.md). Wet and layered change the planning and the thresholds for softening. The shell workflow preserves authored order, including repeated marks. Python callers using `studio.painting.plan_oil` directly can set `preserve_order=True` for the same behavior. Without that argument, the Python wet planner groups broad pulls first and removes exact repeated free pulls.
 
 The adaptive ceiling counts distinct passages, coarse colors, local colors and brush directions in an 8 by 8 partition. The wet cap is 950. Layered allows 2.5 times the unbounded estimate up to 2,000. Repeated hatching of one color and direction in the same region does not increase the estimated complexity. This is a ceiling, not a target. The planner refuses to truncate an over-budget drawing. Simplify it or use `--budget N` deliberately. Optional sweeps only consume spare capacity. Python callers can pass `report={}` to collect diagnostics.
 
 Before simulation, plan.json records the proposed actions, budget and an 80 by 80 estimate of loaded brush footprints. A warning appears above five mean contacts, above 24 peak contacts, or when more than 6% of the canvas exceeds 12 contacts. These artist-tunable limits are heuristics. They count a swept cell once per loaded stroke, regardless of thickness. Use `--strict` to stop on a warning. The film solver records actual contacts in trace.csv, choices in decisions.csv, fresh and returned volumes in balance.csv and totals in material.json. The still and footage are the final visual check.
 
-## Replaying Amberlight
+## Painting Amberlight
 
 | Command | Result |
 | --- | --- |
 | `bash rebuild.sh` | Studio.mp4 with automatically framed brush passages |
 | `bash rebuild.sh portrait` | Previous eight-shot portrait edit |
 | `bash rebuild.sh clean` | Same painting, two brush-free edits |
-| `bash rebuild.sh still --style layered` | Original densely layered drawing and paint settings |
+| `bash rebuild.sh still --style layered` | Densely layered drawing with the same oil solver |
 | `bash rebuild.sh robot` | Development overhead view with the hand, capped at 90 seconds |
 
 The portrait's two authored editions pin ceilings of 525 and 1,250 to keep the original sequences reproducible. Custom inputs receive an adaptive ceiling. The portrait scripts use the included color reference to choose pigments. The solver receives the brush paths and pigment controls. It never composites the reference into the painted surface.
+
+Earlier paintings may change when rendered again. To reproduce a pre-upgrade recording, use the revision that made it. For the last 64-strip easel, run the old commands in a separate checkout.
+
+```sh
+git worktree add --detach ../mobicat-previous 0419cff1539c51b08379b2259f1623f40291b972
+```
 
 Use [the studio guide](studio/easel/README.md) for scene and camera details. The legacy portrait and development modes retain their own filenames.
 
 ## Verification
 
 ```sh
-make test-paint
+make test-paint test-physical
+python -m studio.sketchbook replay work-current-wet
 bash rebuild.sh still
 (cd work-amberlight-wet && python test_decisions.py && python test_rollback.py)
 bash rebuild.sh still --style layered
@@ -63,11 +70,11 @@ The studio export decodes the complete reel and checks the final camera move. Th
 Use `"technique": "modeled"` at the top level of a new drawing. Older drawings keep the previous wet planner. The layered edition uses its own planner. A complete square sample is in `examples/orchard.json`.
 
 ```sh
-bash rebuild.sh plan --input examples/orchard.json --preserve-order --strict
-MOBICAT_CROSSFLOW=1 bash rebuild.sh --input examples/orchard.json --preserve-order --strict
+bash rebuild.sh plan --input examples/orchard.json --strict
+MOBICAT_CROSSFLOW=1 bash rebuild.sh --input examples/orchard.json --strict
 ```
 
-Paint the shadow, midtone and light masses first. Indicate a half-tone on one side of a normal loaded stroke using `"halftone": "b48a67"`. This replaces the second brush color. Use smaller sweeps to turn the form and reserve your strongest accents for the end. Untagged free marks still receive broad-first grouping unless you request the original order.
+Paint the shadow, midtone and light masses first. Indicate a half-tone on one side of a normal loaded stroke using `"halftone": "b48a67"`. This replaces the second brush color. Use smaller sweeps to turn the form and reserve your strongest accents for the end.
 
 Assign `edge` on a mark, or set the passage name to one of these values in `styles`.
 
@@ -82,7 +89,7 @@ Explicit tool controls such as brush ID, wipe and action take precedence over th
 
 At the end of each passage the planner proposes oblique crossings where it can avoid previously protected marks. The optional budget is capped at 39% of the authored count and bounded by the total budget. Each pass uses the current surface after preceding contacts. The CPU solver measures contrast across the original local gradient at spans of 0.5 and 1.5 mm. It tries three contact settings and discards an ineffective sweep or a large local brightness shift. It checks the reverse trip as a separate contact so that a second traversal can pick up paint left by the first. A return path can still succeed if the forward trip was declined. Check decisions.csv for accepted and rejected passes. Hard-edge protection is a coarse geometric test. A human should check focal details at final viewing size.
 
-The optional MOBICAT_CROSSFLOW=1 switch exchanges pigment and age between neighboring wet bristle groups roughly every millimeter of travel. It leaves volumes unchanged, skips stains, combs and low-exchange accents, and never blends the finished image. It operates on the studio CPU solver. Omit the switch for independent bristle groups. The coefficients are experimental and have not been calibrated to physical oils.
+The optional MOBICAT_CROSSFLOW=1 switch exchanges pigment and age between neighboring wet bristles roughly every millimeter of travel. It leaves volumes unchanged, skips stains, combs and low-exchange accents, and never blends the finished image. It operates on the studio CPU solver. Omit the switch for independent bristles. The coefficients are experimental and have not been calibrated to physical oils.
 
 To check the transfer behavior, run `python session/test_seams.py work-orchard-wet/surface` from the repository root. This uses disposable swatches under both physics settings.
 
@@ -92,10 +99,10 @@ For a live game background, build the standard studio reel first and run `bash .
 
 ## Atelier mode, milestones 16–18
 
-For a new custom wet study, pass `--atelier` to `rebuild.sh`. This enables the modeled planner and bristle crossflow. Without that flag the previous workflow is preserved. The Polymorph example uses the same authored sketch as the earlier Orchard study. It does not require an icon to paint.
+For a new custom wet study, pass `--atelier` to `rebuild.sh`. This enables the modeled planner and bristle crossflow. Omit the flag to use direct paint loads. The Polymorph example uses the same authored sketch as the earlier Orchard study. It does not require an icon to paint.
 
 ```sh
-bash rebuild.sh --input examples/orchard.json --preserve-order --strict --atelier
+bash rebuild.sh --input examples/orchard.json --strict --atelier
 cd work-orchard-wet
 python check_atelier.py
 python ../studio/easel/compare_reel.py /path/to/your/reference.png Comparison.mp4
@@ -115,6 +122,6 @@ Before binning a loaded path, sample 21 stations on its center and on both sides
 
 ### 18. Gesture and replay
 
-Roll, lean and pressure interpolate through three controls at landing, midstroke and release. Roll redistributes contact across the ferrule, changes effective width and alters the pressure of individual guide rods. The macro renderer uses the resulting tip traces, mixture colors and recorded corrections. Studio mode captures up to seven multi-stroke passages with crop sizes based on the lens. The solver models grouped bristles and uses approximate material constants.
+Roll, lean and pressure interpolate through three controls at landing, midstroke and release. Roll redistributes contact across the ferrule, changes effective width and alters the pressure of individual guide rods. The macro renderer uses the resulting tip traces, mixture colors and recorded corrections. Studio mode captures up to seven multi-stroke passages with crop sizes based on the lens. The solver keeps one reservoir per hair and uses approximate material constants.
 
 Use `make test-paint` for the unit suite. The session-specific check verifies every dip, retained volume and delivered amount against the material and decision ledgers. See the solver log for the separate nine-band and volume residuals.

@@ -5,7 +5,7 @@ const bool crossflow=[]{
     return value && string(value)=="1";
 }();
 void couple(Brush& brush,double strength,int parity){
-    for(int l=parity;l+1<G;l+=2){
+    for(int l=parity;l+1<int(brush.strip.size());l+=2){
         Strip &a=brush.strip[l], &b=brush.strip[l+1];
         double q=min(a.held.v,b.held.v)*strength;
         if(q<=0)continue;

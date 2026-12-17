@@ -12,6 +12,11 @@ decisions=table('decisions')
 accepted=[r for r in decisions if int(r['index'])>=0]
 moves=read('marks')
 balance=table('balance')
+physics=table('physics')
+assert len(physics)==len(moves)
+assert all(int(r['index'])==i for i,r in enumerate(physics))
+assert any(int(r['reservoirs'])>64 for r in physics)
+assert any(int(r['parcels'])>0 for r in physics)
 assert len(decisions)==len(read('proposals'))
 assert len(moves)==len(accepted)==len(balance)==len(table('trace'))<=json.loads(Path('plan.json').read_text())['budget']
 assert [m['origin'] for m in moves if m['load']>0]==[m['origin'] for m in read('proposals') if m['load']>0]
@@ -44,6 +49,9 @@ if wet:
     assert all(float(b['pickup_ul'])==0 for b,m in zip(balance,moves) if m['action']=='stain')
     assert any(float(b['returned_ul'])>0 for b,m in zip(balance,moves) if m['action']=='turn')
 else:
-    assert loaded['gestures']==1130 and len(moves)==1214
-    assert len(soft)==84 and len(trial)==89
+    # Authored loads and proposed sweeps are fixed. Wet contacts determine
+    # which of those sweeps the current solver can actually execute.
+    assert loaded['gestures']==1130 and len(trial)==89
+    assert len(moves)==1130+len(soft)
+    assert all(int(r['trials'])==3 for r in trial)
 print('Passed')
