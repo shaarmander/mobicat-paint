@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mobicat Paint · Live studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101615;color:#f5f1e8;font:16px/1.52 system-ui,sans-serif}
+main{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,100px);padding:32px}
+canvas{width:min(45vw,48vh);height:auto;display:block;border-radius:10px;box-shadow:0 24px 60px #05090766}
+section{width:min(410px,100%)}small{color:#e6b577;text-transform:uppercase;font-size:11px;letter-spacing:.19em;font-weight:bold}
+h1{font:normal clamp(36px,4vw,60px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:12px 0 18px}p{color:#bdc8c2;margin:10px 0 22px}
+.row{display:flex;gap:9px;margin:12px 0;align-items:center}button,a{display:block;flex:1;padding:13px 10px;border:1px solid #465450;background:#23312d;border-radius:8px;color:inherit;font:600 14px system-ui;cursor:pointer;text-decoration:none;text-align:center}
+button:hover,a:hover{border-color:#bfd6ca}button:disabled{opacity:.45;cursor:default}
+button.primary,a{color:#15211b;background:#f1c18a;border-color:transparent}
+label{font-size:13px;color:#c7d1ca;display:flex;gap:16px;align-items:center;margin:20px 0}input{flex:1;accent-color:#efc48a}
+#time{font:13px monospace;color:#d9dfdb}#status{font-size:14px;min-height:44px;margin:15px 0}
+[hidden]{display:none!important}footer{font-size:12px;color:#92a79d;border-top:1px solid #32433f;padding-top:16px}
+@media(max-width:700px){main{flex-direction:column;gap:20px;padding:20px}canvas{width:min(66vw,27vh)}}
+</style>
+<main>
+<canvas width="1080" height="1920" id="screen" aria-label="Vertical reel preview"></canvas>
+<section>
+<small>Mobicat Paint &nbsp; / &nbsp; Field studio</small>
+<h1>Paint on location</h1>
+<p>Hide the game interface and hold the camera still. Frame a patch of level ground with movement near the edges.</p>
+<div class="row"><button id="live">Choose game window</button><button id="file">Open recording</button></div>
+<input id="clip" type="file" accept="video/*" hidden>
+<label>Horizontal crop <input type="range" id="crop" min="0" max="100" value="50"></label>
+<div class="row"><input aria-label="Film time" id="seek" type="range" step="1" min="0" value="0"><output id="time">00.0 s</output></div>
+<div class="row"><button id="play" disabled>Preview</button><button id="record" class="primary" disabled>Record take</button><button id="stop" hidden>Stop</button></div>
+<a id="save" hidden>Save silent take</a>
+<p id="status" role="status">Loading the easel…</p>
+<footer>1080 × 1920 &nbsp; · &nbsp; 24 fps &nbsp; · &nbsp; Silent &nbsp; · &nbsp; Local only<br>Keep this page visible during recording. Use a windowed game and select only its window.</footer>
+</section>
+</main>
+<video muted playsinline id="oil" hidden></video><video muted playsinline id="bg" hidden></video>
+<script src="camera.js"></script>
+<script src="film.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const oil=$('oil'), bg=$('bg'), canvas=$('screen'), ctx=canvas.getContext('2d',{alpha:false});
+const statusLine=$('status'),save=$('save'),seek=$('seek'), crop=$('crop');
+let source='',ready=false,busy=false,recorder=null,take=[],clipURL='',active=null;
+const end=track.length/24;
+seek.max=track.length-1;
+function message(s){statusLine.textContent=s}
+function buttons(){
+  $('play').disabled=!ready||busy;
+  $('record').disabled=!ready||!source||busy||!window.MediaRecorder;
+  for(const id of ['live','file','crop','seek'])$(id).disabled=busy;
+  $('stop').hidden=!busy&&!active;
+  $('stop').textContent=busy?'Stop':'Disconnect';
+}
+function show(){
+  const i=Math.min(track.length-1,Math.floor(oil.currentTime*24+.0001));
+  const [z,dx,dy]=track[i];
+  if(source&&bg.readyState>=2){
+    const w=bg.videoWidth,h=bg.videoHeight,s=Math.max(1080/w,1920/h)*z;
+    const x=Math.max(0,Math.min(w*s-1080,(w*s-1080)*crop.value/100+dx));
+    const y=Math.max(0,Math.min(h*s-1920,(h*s-1920)/2+dy));
+    ctx.drawImage(bg,-x,-y,w*s,h*s);
+  }else{
+    const grad=ctx.createLinearGradient(0,0,0,1920);
+    grad.addColorStop(0,'#799791');grad.addColorStop(.52,'#d1c696');grad.addColorStop(.54,'#958b5c');grad.addColorStop(1,'#51492d');
+    ctx.fillStyle=grad;ctx.fillRect(0,0,1080,1920);
+  }
+  if(oil.readyState>=2)ctx.drawImage(oil,0,0);
+  if(!oil.seeking)seek.value=i;
+  $('time').textContent=oil.currentTime.toFixed(1)+' s';
+}
+function loop(){if(busy||active)show();requestAnimationFrame(loop)}
+for(const video of [oil,bg])video.addEventListener('canplay',show);
+function release(){
+  if(active)active.getTracks().forEach(t=>t.stop());
+  active=null;bg.pause();bg.srcObject=null;bg.removeAttribute('src');bg.load();
+  if(clipURL)URL.revokeObjectURL(clipURL);
+  source='';clipURL='';buttons();show();
+}
+function stop(reason){
+  busy=false;oil.pause();if(!active)bg.pause();
+  show();
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+  buttons();message(reason);
+}
+function seekTo(v,t){
+  if(!v.seeking&&Math.abs(v.currentTime-t)<.0001)return Promise.resolve();
+  return new Promise(resolve=>{v.addEventListener('seeked',resolve,{once:true});v.currentTime=t});
+}
+async function run(record){
+  busy=true;buttons();
+  try{
+    const t=record||oil.ended||oil.currentTime>=end-.05?1/24:oil.currentTime;
+    await Promise.all([seekTo(oil,t),source==='clip'?seekTo(bg,t):null]);
+    if(!busy)return;
+    show();
+    if(record){
+      const mime=['video/mp4;codecs=avc1.640028','video/webm;codecs=vp9','video/webm;codecs=vp8'].find(m=>MediaRecorder.isTypeSupported(m));
+      if(!mime)throw Error('No compatible recorder. Use the OBS source.');
+      const stream=canvas.captureStream(24);
+      const r=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:18000000});
+      recorder=r;take=[];
+      r.ondataavailable=e=>{if(e.data.size)take.push(e.data)};
+      r.onerror=()=>stop('Encoder error. Try OBS.');
+      r.onstop=()=>{
+        stream.getTracks().forEach(t=>t.stop());
+        if(save.href)URL.revokeObjectURL(save.href);
+        save.href=URL.createObjectURL(new Blob(take,{type:mime}));
+        save.download='Mobicat-Take.'+(mime.includes('mp4')?'mp4':'webm');
+        save.hidden=!take.length;recorder=null;
+      };
+      r.start(1000);
+    }
+    await Promise.all([oil.play(),source==='clip'?bg.play():null]);
+    message(record?'Recording a silent take. Keep this window visible.':'Previewing the camera move.');
+  }catch(e){stop(e.message)}
+}
+$('live').onclick=async()=>{
+  release();
+  try{
+    const stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'window',frameRate:30},audio:false});
+    const v=stream.getVideoTracks()[0];
+    if(v.getSettings().displaySurface&&v.getSettings().displaySurface!=='window'){
+      stream.getTracks().forEach(t=>t.stop());throw Error('Choose just the game window from the Window tab.');
+    }
+    active=stream;bg.srcObject=stream;
+    v.onended=()=>{stop('Window sharing ended.');release()};
+    await bg.play();source='live';buttons();message('Game connected. Record take starts on the blank canvas.');
+  }catch(e){release();message('Window unavailable. '+e.message+' You can also open a recording.')}
+};
+$('file').onclick=()=>$('clip').click();
+$('clip').onchange=e=>{
+  const file=e.target.files[0];if(!file)return;
+  release();clipURL=URL.createObjectURL(file);bg.src=clipURL;e.target.value='';
+};
+bg.onloadeddata=()=>{
+  if(!clipURL)return;
+  if(!(bg.duration>=end-.02)){release();message('Please use a clip at least '+end+' seconds long.');return}
+  source='clip';bg.currentTime=oil.currentTime;buttons();show();message('Recording loaded. Position the crop, then record the take.');
+};
+bg.onerror=()=>{if(clipURL){release();message('Unable to decode that clip. Try MP4 or WebM.')}};
+bg.onseeked=oil.onseeked=crop.oninput=show;
+seek.oninput=()=>{oil.currentTime=seek.value/24;if(source==='clip')bg.currentTime=oil.currentTime};
+$('play').onclick=()=>run(false);$('record').onclick=()=>run(true);
+$('stop').onclick=()=>{if(busy)stop('Stopped.');else{release();message('Disconnected.')}};
+oil.onended=()=>stop('Take complete. Choose Record take to start again.');
+oil.onerror=()=>message('Unable to decode the easel. Open the extracted folder in desktop Chrome or Edge.');
+oil.onloadeddata=async()=>{
+  if(ready)return;
+  await seekTo(oil,1/24);
+  // loadeddata can precede the compositor's first presentable transparent frame.
+  const probe=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  for(let retry=0;retry<100;retry++){
+    probe.clearRect(0,0,2,2);
+    probe.drawImage(oil,0,0,2,2);
+    probe.drawImage(oil,540,860,1,1,1,1,1,1);
+    if(probe.getImageData(1,1,1,1).data[3]>245)break;
+    await new Promise(resolve=>setTimeout(resolve,40));
+  }
+  if(probe.getImageData(1,1,1,1).data[3]<240){message('The easel failed to load. Reopen this page.');return}
+  probe.clearRect(0,0,2,2);
+  probe.drawImage(oil,0,0);
+  if(probe.getImageData(0,0,1,1).data[3]>10){message('This decoder did not preserve transparency. Try desktop Chrome or Edge.');return}
+  ready=true;show();buttons();message('Choose a game window or a saved clip. Preview also works on its own.');
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)stop('Stopped when the tab was hidden. Keep the page visible for a full take.')});
+window.addEventListener('pagehide',release);
+oil.src=filmURL;buttons();loop();
+</script>
+</html>

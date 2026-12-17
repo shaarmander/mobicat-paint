@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mobicat Paint · Browser source</title>
+<style>body{margin:0;background:transparent;overflow:hidden}video{width:100vw;height:100vh;object-fit:contain}</style>
+<video muted playsinline autoplay></video>
+<script src="film.js"></script>
+<script>
+const player=document.querySelector('video');
+player.src=filmURL;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)player.pause();
+  else{player.currentTime=0;player.play()}
+});
+</script>

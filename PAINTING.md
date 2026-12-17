@@ -85,3 +85,7 @@ At the end of each passage the planner proposes oblique crossings where it can a
 The optional MOBICAT_CROSSFLOW=1 switch exchanges pigment and age between neighboring wet bristle groups roughly every millimeter of travel. It leaves volumes unchanged, skips stains, combs and low-exchange accents, and never blends the finished image. It operates on the studio CPU solver. Omit the switch for independent bristle groups. The coefficients are experimental and have not been calibrated to physical oils.
 
 To check the transfer behavior, run `python session/test_seams.py work-orchard-wet/surface` from the repository root. This uses disposable swatches under both physics settings.
+
+## Game backgrounds
+
+For a live game background, build the standard studio reel first and run `bash ../studio/field/build.sh` in its work folder. See the [live capture guide](studio/field/README.md) for the silent overlay, camera movement and OBS setup.
