@@ -13,19 +13,16 @@ while (($#)); do
     --input) custom=1; input=$(realpath "$2"); name=$(basename "$input" .json); args+=(--input "$input"); shift 2 ;;
     --budget) args+=("$1" "$2"); shift 2 ;;
     --strict|--preserve-order) args+=("$1"); shift ;;
-    plan|still|clean|easel|robot) mode=$1; shift ;;
-    *) echo "Usage: bash rebuild.sh [plan|still|clean|easel|robot] [--input drawing.json] [--style wet|layered] [--budget N] [--strict] [--preserve-order]" >&2; exit 2 ;;
+    plan|still|clean|studio|easel|portrait|robot) mode=$1; shift ;;
+    *) echo "Usage: bash rebuild.sh [plan|still|clean|studio|easel|portrait|robot] [--input drawing.json] [--style wet|layered] [--budget N] [--strict] [--preserve-order]" >&2; exit 2 ;;
   esac
 done
 case "$style" in wet|layered) ;; *) echo "Choose wet or layered" >&2; exit 2 ;; esac
-if ((custom)); then
-  mode=${mode:-clean}
-  if [[ "$mode" == robot || "$mode" == easel ]]; then
-    echo 'Custom drawings use plan, still or clean. The eight macro lenses require the portrait shot list.' >&2
-    exit 2
-  fi
-else
-  mode=${mode:-easel}
+mode=${mode:-studio}
+if [[ "$mode" == easel ]]; then mode=studio; fi
+if ((custom)) && [[ "$mode" == robot || "$mode" == portrait ]]; then
+  echo "Use studio or clean for custom paintings." >&2
+  exit 2
 fi
 export MOBICAT_STYLE="$style" MOBICAT_MODE="$mode" PYTHONPATH="$base" OPENBLAS_NUM_THREADS=1
 if [[ "$mode" == still ]]; then export MOBICAT_MODE=clean; fi
@@ -42,9 +39,19 @@ bash sim.sh
 python measure.py . >material.json
 if [[ "$mode" == still ]]; then exit 0; fi
 easel="$base/studio/easel"
+if [[ "$mode" == studio ]]; then
+  python direct.py
+  if [[ -s settings.inc ]]; then
+    bash "$easel/studio.sh"
+    exit 0
+  fi
+  echo "No local multi-stroke passages. Rendering the brush-free cut."
+  mode=clean
+fi
 if [[ "$mode" == clean ]]; then
   bash "$easel/roll.sh" clean
   python short.py clean
+  cp Amberlight-Clean-Short.mp4 Studio.mp4
   exit 0
 fi
 python pose.py
@@ -52,7 +59,7 @@ python verify.py
 python render.py
 flags=(-std=c++17 -O3 -march=native -fopenmp)
 g++ "${flags[@]}" micro.cpp -o micro
-if [[ "$mode" == easel ]]; then
+if [[ "$mode" == portrait ]]; then
   bash capture.sh micro
   bash "$easel/roll.sh" easel
   python compare_contacts.py

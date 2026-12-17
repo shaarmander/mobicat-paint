@@ -85,6 +85,9 @@ Assessment evaluate(Mark &m,const Snapshot &saved,bool blend){
     if(shift<(blend?.65:.22))loss+=.16*(1-shift/(blend?.65:.22));
     return {loss,shift,edge};
 }
+#ifdef MOBICAT_MODELING
+#include "edge-review.inc"
+#endif
 bool paint(Mark& m){
     auto &h=m.h;
     Control op{};string action;
@@ -93,10 +96,20 @@ bool paint(Mark& m){
     if(decisions.tellp()==0)decisions<<"index,origin,action,brush,load,pressure,speed,wipe,exchange,clock,trials,selected,change,edge_ratio\n";
     h.clock+=timeShift;
     float requested=h.speed;
+#ifdef MOBICAT_MODELING
+    touchdown=action=="shape";
+    if(touchdown)action="turn";
+#endif
     comb=action=="rake"||action=="comb";
     turn=action=="turn"||action=="comb";
     stain=action=="stain";
+#ifdef MOBICAT_MODELING
+    bool lost=action=="lose"||action=="scrub";
+    bool inspect=lost||action=="soften";
+    bool blend=action=="blend"||inspect,soft=blend||action=="feather";
+#else
     bool blend=action=="blend",soft=blend||action=="feather";
+#endif
     int count=0,chosen=-1;
     Assessment best{1e30,0,1};
     if(turn||action=="model"||action=="block"||action=="scumble")
@@ -111,7 +124,11 @@ bool paint(Mark& m){
         Snapshot saved(m,op.brush);
         for(auto c:choices){
             set(m,op,c);rack(m);apply(m,op,true);squeeze(m);
+#ifdef MOBICAT_MODELING
+            auto result=inspect?review(m,saved,lost):evaluate(m,saved,blend);
+#else
             auto result=evaluate(m,saved,blend);
+#endif
             if(result.edge>=(layered?1.:(blend?.95:.99)) || result.shift<.12 || m.sink<=0 || m.feed<=0)result.loss+=1000;
             if(result.loss<best.loss){best=result;chosen=count;}
             saved.restore(m,op.brush);

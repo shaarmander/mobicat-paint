@@ -86,7 +86,7 @@ def prepare(marks, style, budget, report, preserve_order):
                 continue
             unique = {}
             for m in run:
-                key = (m.get('tool'),m['paint'],m.get('other'),m.get('pressure'),m['load'],
+                key = (m.get('tool'),m['paint'],m.get('other'),m.get('pressure'),m['load'],m.get('edge'),m.get('halftone'),
                        tuple(map(tuple,m['path'])))
                 unique.setdefault(key,m)
             # Stable by width class. Preserve order among strokes of similar scale.

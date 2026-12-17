@@ -149,9 +149,14 @@ def direct_oil(marks, budget, styles, ground, body):
     return out
 
 def plan_oil(marks, budget=None, styles=None, *, style=DEFAULT_STYLE, ground='Ground',
-             body=None, preserve_order=False, report=None):
+             body=None, preserve_order=False, report=None, technique='classic'):
     """Default planner for new paintings. Use layered for the original build-up."""
     rows,limit=prepare(list(marks),style,budget,report,preserve_order)
+    if technique not in ('classic','modeled'):
+        raise ValueError('Unknown painting technique')
+    if technique=='modeled' and style=='wet':
+        from .modeling import model
+        return model(rows,limit,styles or {},ground)
     if style=='layered':
         return _passages(rows,limit,styles)
     if body is None:

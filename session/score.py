@@ -4,7 +4,14 @@ from studio.oil import spline,spectrum,TYPES
 from studio.medium import ferrule
 G=[json.loads(l) for l in open('marks.jsonl')]
 heroes=[i for i,d in enumerate(G) if d.get('close')]
-if os.environ.get("MOBICAT_MODE")=="clean":
+mode=os.environ.get("MOBICAT_MODE")
+if mode=="studio":
+ from studio.features import select
+ groups=select(G)
+ json.dump(groups,open('groups.json','w'))
+ centers={i:(g['x'],g['y']) for g in groups for i in g['ids']}
+ heroes=sorted(centers)
+elif mode=="clean":
  heroes=[]
 else:
  assert len(heroes)>=8
@@ -12,6 +19,10 @@ json.dump(heroes,open('macros.json','w'))
 with open('heroes','w') as f:
  print(len(G),file=f)
  for i in heroes:
+  if mode=="studio":
+   x,y=centers[i]
+   print(i,6*x,6*y,file=f)
+   continue
   p,l=spline(G[i]['path']);x,y=[np.interp(.5,p[:,3],p[:,q]) for q in range(2)]
   print(i,round(x*6),round(y*6),file=f)
 # Physical brush identity, cleaning fraction, optional finite dose and wet exchange.
@@ -48,4 +59,6 @@ with open('score.bin','wb') as f,open('brush.txt','w') as ctl:
 # The same plans can be used by the overhead and easel renderer.
 with open('intent.txt','w') as out:
  for i,d in enumerate(G):
-  print(d.get('action','manual'),d.get('origin',i),file=out)
+  action=d.get('action','manual')
+  if action=='turn' and d.get('touchdown'):action='shape'
+  print(action,d.get('origin',i),file=out)

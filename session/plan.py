@@ -33,12 +33,13 @@ def main():
                 parser.error(f'Stroke {i} needs path, tool, paint, pressure and load')
             if m['tool'] not in ('flat','filbert','round','liner','fan','knife','cloth'):
                 parser.error(f'Unknown tool at stroke {i}')
-            if m.get('action') in ('blend','feather') and m['load']!=0:
+            if m.get('action') in ('blend','feather','lose','soften','scrub') and m['load']!=0:
                 parser.error(f'Softening stroke {i} must have zero load')
             if not inside(m):
                 parser.error(f'Stroke {i} misses the canvas')
         # Custom drawings start with the generic camera, never the cat's eye.
         Path('finish.json').write_text(json.dumps(source.get('finish', {})))
+        config['technique'] = source.get('technique','classic')
         config['styles'] = source.get('styles')
         config['ground'] = source.get('ground','Ground')
         config['preserve_order'] = args.preserve_order
@@ -61,6 +62,11 @@ def main():
         marks = plan_oil(rows,args.budget,style=style,report=report,**config)
         report['actions'] = Counter(m['action'] for m in marks)
         report['planned'] = len(marks)
+        if config.get('technique')=='modeled' and style=='wet':
+            report['technique']='modeled'
+            report['edges']=Counter(m['edge'] for m in marks if m['load']>0)
+            report['repeated_arcs']=[m['origin'] for m in marks if m.get('repeat')]
+            report['crossflow']=os.environ.get('MOBICAT_CROSSFLOW')=='1'
         if not any(m['load']>0 and m.get('supply_ul')!=0 for m in marks):
             parser.error('Provide at least one loaded stroke')
     finally:

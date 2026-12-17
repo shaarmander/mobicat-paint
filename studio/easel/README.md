@@ -2,7 +2,13 @@
 
 ## Make another film
 
-Use [the oil workflow](../../PAINTING.md) for a new drawing. Run `bash rebuild.sh` for the bundled portrait. The portrait uses eight close-ups. The script in session/select_shots.py ranks charged strokes by the area and contrast of the recorded pigment change within each passage. Adjust `session/pose.py` for a different subject. The `clean` mode skips the macro and robot builds and can run without featured strokes.
+Use [the oil workflow](../../PAINTING.md) for a new drawing. Run `bash rebuild.sh` for the bundled portrait. The default Studio.mp4 uses the same camera for bundled and custom studies. See features.json in the work directory for the selected passages. The clean option retains the lighting and optical drift without the brush.
+
+The automatic path runs studio/features.py before capture and again after the material ledger is available. session/direct.py uses committed IDs to time the easel, brush poses and score. brush.cpp replays the recorded contact positions and film heights. daylight.h approximates an area light by projecting the tuft, ferrule and shaft onto the canvas. optical.h adds small shifts to the viewing rays and window fill. The room uses baked Blender plates. No per-frame Blender render is required.
+
+To repeat the edit after camera changes, enter the matching studio work directory, set `export PYTHONPATH="$PWD/.."` and run `python direct.py && bash ../studio/easel/studio.sh`. A new choice of capture windows requires a full rebuild.
+
+## Earlier portrait workflow
 
 For another edit of an already simulated session, open the matching work directory and run `bash ../studio/easel/roll.sh clean` or `bash ../studio/easel/roll.sh easel`. Both use the current marks, trace and oil.bin material stream. The easel version also needs the matching cuts, macro list and micro.mp4 from an easel or robot build.
 

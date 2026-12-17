@@ -178,8 +178,15 @@ struct View{
  }
 };
 #include "finish.inc"
+#include "optical.h"
 int main(int argc,char**argv){
  ios::sync_with_stdio(false);cin.tie(nullptr);
+ Operator tripod;
+ int frames=1710,closing=1380;
+ if(argc==4 && string(argv[1])=="studio"){
+   frames=stoi(argv[2]);closing=stoi(argv[3]);
+   assert(0<closing && closing<frames && frames<=2160);
+ }
  View view[2];view[0].build("hero");view[1].build("detail");
  ifstream steps("exposures.txt");ifstream paint("oil.bin",ios::binary),mixes("palette.txt");Palette palette;
  int n,seen=0,frame=0,lens,target,count,start,read=0;steps>>n;assert(n>0);
@@ -210,24 +217,23 @@ int main(int argc,char**argv){
     }
    }
   }else if(!proof||frame==0||seen==n||frame==211||frame==650||frame==106||frame==840||frame==1170){
-   view[lens].render(art,screen,frame,palette,seen==n && lens==0 && frame+count==1710);
+   view[lens].render(art,screen,frame,palette,seen==n && lens==0 && frame+count==frames);
    if(proof){
     ofstream f("screen"+to_string(frame)+".ppm",ios::binary);
     f<<"P6\n"<<W<<" "<<H<<"\n255\n";for(U q:screen){f.put(q>>16);f.put(q>>8);f.put(q);}
    }else{
-    yuv(screen.data(),video.data());
-    bool last=seen==n && frame+count==1710;
-    int held=last?1380-frame:count;
-    for(int q=0;q<held;q++)cout.write((char*)video.data(),F);
+    bool last=seen==n && frame+count==frames;
+    int held=last?closing-frame:count;
+    for(int q=0;q<held;q++){tripod.expose(screen,video,frame+q,lens);cout.write((char*)video.data(),F);}
     if(last){
      assert(held>0 && lens==0);
      Finish move(view[0],art,screen,frame);
      ifstream path("closing.txt");
-     for(int q=1380;q<1710;q++){
+     for(int q=closing;q<frames;q++){
       int index;float x,y,zoom;
       path>>index>>x>>y>>zoom;assert(path&&index==q);
       move.render(screen,x,y,zoom);
-      yuv(screen.data(),video.data());
+      tripod.expose(screen,video,q,0);
       cout.write((char*)video.data(),F);
      }
     }
@@ -235,7 +241,7 @@ int main(int argc,char**argv){
   }
   frame+=count;
  }
- assert(seen==n&&frame==1710);
+ assert(seen==n&&frame==frames);
  if(read)while(cin.read((char*)video.data(),F)){}
  cerr<<seen<<" complete pulls, "<<frame<<" frames, "<<read<<" macro frames read\n";
  return 0;

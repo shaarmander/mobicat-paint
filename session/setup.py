@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 s=open('../studio/reel15/surface.cpp').read()
 s=s.replace('#include "../linen.h"','#include "../studio/linen.h"')
@@ -27,4 +28,7 @@ s=s.replace(' setup();',' setup(); record_oil(0,0,V,V);')
 s=s.replace('for(int i=0;i<limit;i++){','int outputIndex=0;for(int i=0;i<limit;i++){')
 s=s.replace('m.special=centers.count(i);','m.special=centers.count(i);h.idx=outputIndex;if(m.special)centers[outputIndex]=centers[i];')
 s=s.replace('stats<<setprecision(12)<<i<<','stats<<setprecision(12)<<outputIndex++<<')
+if os.environ.get('MOBICAT_MODE')=='studio':
+    # Cover the largest automatic view including lens drift and filter margins.
+    s=s.replace('int w=1176,h=2376;', 'int w=1992,h=3984;')
 open('surface.cpp','w').write(s)

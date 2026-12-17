@@ -75,34 +75,35 @@ def clip(i):
   t=a+(b-a)*(.68*s+.32*s*s*(3-2*s))
   f=make(i,t,override=yaw)
   put(6,f)
-# Each stroke gets at least one contact frame, even during the time lapse.
-from itertools import groupby
-from studio.routing import length
-cams={'Lantern ear':2,'Eyes':1,'Cheeks':4,'Bib':5,'Nose':3}
-weights=[]
-for i,d in enumerate(data):
- travel=0 if i+1==len(data) else math.dist(d['path'][-1][:2],data[i+1]['path'][0][:2])
- weights.append(0 if i in hero else (.7+math.sqrt(length(d)/70)+min(1.2,travel/200)))
-frames=3535-358-sum([58,63,65,59,56,61,62,70])
-extra=frames-len(data)+len(hero)
-counts=np.diff(np.rint(np.r_[0,np.cumsum(weights)]*extra/sum(weights))).astype(int)+1
-for label,indices in groupby(range(len(data)),key=lambda i:data[i]['part']):
- indices=list(indices);cam=cams.get(label,0)
- for k,i in enumerate(indices):
-  if i in hero:
-   clip(i);continue
-  n=counts[i]
-  transit=0 if k==len(indices)-1 or n<3 or i+1 in hero else max(1,min(n//3,5))
-  m=n-transit
-  onsets.append([len(meta),m,0,max(c[2] for c in data[i]['path'])])
-  for j in range(m):
-   t=(j+.5)/m;put(cam,make(i,.74*t+.26*t*t*(3-2*t)))
-  for j in range(transit):put(cam,make(i,1,(j+1)/(transit+1)))
-def hold(cam,dur):
- for j in range(dur):
-  f=np.zeros(1630,'f');f[0]=len(data);put(cam,f)
-hold(3,63);hold(4,68);hold(2,62);hold(0,165)
-assert len(meta)==3535
-np.array(poses,'f').tofile('poses.bin');np.array(meta,'i').tofile('meta.bin')
-np.save('times',onsets)
-json.dump(cuts,open('cuts.json','w'))
+if __name__ == '__main__':
+ # Each stroke gets at least one contact frame, even during the time lapse.
+ from itertools import groupby
+ from studio.routing import length
+ cams={'Lantern ear':2,'Eyes':1,'Cheeks':4,'Bib':5,'Nose':3}
+ weights=[]
+ for i,d in enumerate(data):
+  travel=0 if i+1==len(data) else math.dist(d['path'][-1][:2],data[i+1]['path'][0][:2])
+  weights.append(0 if i in hero else (.7+math.sqrt(length(d)/70)+min(1.2,travel/200)))
+ frames=3535-358-sum([58,63,65,59,56,61,62,70])
+ extra=frames-len(data)+len(hero)
+ counts=np.diff(np.rint(np.r_[0,np.cumsum(weights)]*extra/sum(weights))).astype(int)+1
+ for label,indices in groupby(range(len(data)),key=lambda i:data[i]['part']):
+  indices=list(indices);cam=cams.get(label,0)
+  for k,i in enumerate(indices):
+   if i in hero:
+    clip(i);continue
+   n=counts[i]
+   transit=0 if k==len(indices)-1 or n<3 or i+1 in hero else max(1,min(n//3,5))
+   m=n-transit
+   onsets.append([len(meta),m,0,max(c[2] for c in data[i]['path'])])
+   for j in range(m):
+    t=(j+.5)/m;put(cam,make(i,.74*t+.26*t*t*(3-2*t)))
+   for j in range(transit):put(cam,make(i,1,(j+1)/(transit+1)))
+ def hold(cam,dur):
+  for j in range(dur):
+   f=np.zeros(1630,'f');f[0]=len(data);put(cam,f)
+ hold(3,63);hold(4,68);hold(2,62);hold(0,165)
+ assert len(meta)==3535
+ np.array(poses,'f').tofile('poses.bin');np.array(meta,'i').tofile('meta.bin')
+ np.save('times',onsets)
+ json.dump(cuts,open('cuts.json','w'))

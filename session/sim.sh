@@ -5,7 +5,7 @@ cat heroes
 ./surface 2>log
 cat log
 python resolve.py
-python select_shots.py
+if [[ "${MOBICAT_MODE:-}" != studio ]]; then python select_shots.py; fi
 python - <<'PY'
 from PIL import Image
 im=Image.open('native.ppm')

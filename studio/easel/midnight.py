@@ -6,7 +6,7 @@ import numpy as np
 from scipy.signal import butter,sosfilt
 from scipy.io.wavfile import write
 R=44100
-N=(990 if short else 1710)*R//24
+N=(990 if short else 1440 if "studio" in sys.argv else 1710)*R//24
 rng=np.random.default_rng(5080)
 u=rng.uniform
 tau=np.pi*2

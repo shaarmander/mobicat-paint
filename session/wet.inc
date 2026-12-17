@@ -27,6 +27,9 @@ struct Mass {
 };
 struct Strip {Mass held; double stamp=0;};
 struct Brush {Strip strip[G];};
+#ifdef MOBICAT_MODELING
+#include "crossflow.inc"
+#endif
 map<int,Brush> rackState;
 Mass supplied,buried,waste;
 struct Control {int brush; float wipe,limit,exchange;};
@@ -65,7 +68,11 @@ int seed;
 bool comb=false;
 // Only opt-in strokes use the direct paint model. Keep fine accents and
 // legacy wet-transfer tests on their original material controls.
+#ifdef MOBICAT_MODELING
+bool turn=false,stain=false,touchdown=false;
+#else
 bool turn=false,stain=false;
+#endif
 
 vector<U> colors;
 void apply(Mark& m,Control op,bool trial=false){
@@ -100,6 +107,15 @@ void apply(Mark& m,Control op,bool trial=false){
             if(p<=0||force<=0)continue;
             int id=(m.t+y)*N+m.l+x;
             Point &pt=canvas[id];Skin &s=skin[id];
+#ifdef MOBICAT_MODELING
+            if(touchdown){
+                // Establish contact over the first fraction of a brush width.
+                // Cap this interval on short marks to leave a loaded core.
+                float t0=min(.18f,.42f*h.width/max(1.f,h.len));
+                float f=sat(t/max(.001f,t0));
+                p*=.035f+.965f*f*f*(3-2*f);
+            }
+#endif
             float pressure=p*force;
             m.hits[y*m.w+x]={bytecase(255*t),bytecase(125*pressure)};
             int lane=clamp(int((lat+1)*.5f*G),0,G-1);
@@ -123,7 +139,13 @@ void apply(Mark& m,Control op,bool trial=false){
                 float bundle=lerp(noise(band,seed+613),noise(band+1,seed+613),r-band);
                 float shoulder=sat(1-lat*lat);
                 float release=sat((1.07f-t)*2.3f);
+#ifdef MOBICAT_MODELING
+                // A full modeling brush has fewer bare channels than a rake.
+                float delivery=touchdown?.65f+.61f*bundle:.29f+1.23f*bundle;
+                lay*=powf(shoulder,1.12f)*delivery*(.14f+.86f*release);
+#else
                 lay*=powf(shoulder,1.12f)*(.29f+1.23f*bundle)*(.14f+.86f*release);
+#endif
             }
             float lift=min(68.f,s.oil.h)*min(.75f,grab*pressure)*mobile(h.clock-s.stamp);
             if(turn)lift*=.67f+.33f*t;
@@ -146,6 +168,34 @@ void apply(Mark& m,Control op,bool trial=false){
     Budget totals[G]{};
     bool record=m.special&&!trial&&h.load==0;
     if(record)colors.assign(G*steps,0);
+#ifdef MOBICAT_MODELING
+    // Synchronize neighboring strips every four slices, outside the pixel loop.
+    double budget[G]{};
+    for(int l=0;l<G;l++){
+        double left=demand>0?available/demand:0;
+        for(int i=0;i<steps;i++)budget[l]+=slice[l*steps+i].demand*left;
+    }
+    double strength=crossflow && !stain && !comb && op.exchange>.1f
+        ? .32*sat(force*dwell)*sat(op.exchange)*(1-.6*charged) : 0;
+    int batch=strength>0?4:steps;
+    #pragma omp parallel if(count>12000)
+    {
+      for(int start=0;start<steps;start+=batch){
+        if(start){
+            #pragma omp single
+            {
+                int first=(start/batch)&1;
+                couple(brush,strength,first);
+                couple(brush,strength,1-first);
+            }
+        }
+        #pragma omp for schedule(static)
+        for(int l=0;l<G;l++){
+          auto &tank=brush.strip[l];auto &b=totals[l];
+          float fresh[B];
+          for(int j=0;j<B;j++)fresh[j]=lerp(h.k[j],h.k2[j],(l+.5f)/G);
+          for(int i=start;i<min(start+batch,steps);i++){
+#else
     #pragma omp parallel for schedule(static) if(count>12000)
     for(int l=0;l<G;l++){
         auto &tank=brush.strip[l];auto &b=totals[l];
@@ -155,6 +205,7 @@ void apply(Mark& m,Control op,bool trial=false){
         double budget=0;
         for(int i=0;i<steps;i++)budget+=slice[l*steps+i].demand*left;
         for(int i=0;i<steps;i++){
+#endif
             auto &v=slice[l*steps+i];if(v.weight<=0)continue;
             float clock=h.clock+(i+.5f)*distance/h.speed;
             float rate=distance*dwell*min(1.4f,force)*(.27f+.13f*noise(l,19))/(.55f+h.body);
@@ -172,8 +223,13 @@ void apply(Mark& m,Control op,bool trial=false){
                 for(int j=0;j<B;j++)tint.band[j]=bytecase(255*sqrtf(reflect(picked[j],100,0,.12012f)));
                 colors[i*G+l]=pack(rgb(tint));
             }
+#ifdef MOBICAT_MODELING
+            double take=min(budget[l],v.demand);
+            budget[l]-=take;
+#else
             double take=min(budget,v.demand);
             budget-=take;
+#endif
             double ratio=v.demand>0?take/v.demand:0;
             b.fresh.put(take,fresh);
             Mass pickup;
@@ -210,8 +266,15 @@ void apply(Mark& m,Control op,bool trial=false){
                 tank.stamp=(tank.stamp*tank.held.v+timeSum)/(tank.held.v+pickup.v);
                 tank.held.merge(pickup);b.pickup+=pickup.v;
             }
+#ifdef MOBICAT_MODELING
+          }
+        }
+      }
+    }
+#else
         }
     }
+#endif
     double fed=0,returned=0,lifted=0,held=0;
     for(auto &b:totals){
         supplied.merge(b.fresh);buried.merge(b.locked);
